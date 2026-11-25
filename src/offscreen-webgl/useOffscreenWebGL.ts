@@ -78,6 +78,7 @@ export function useOffscreenWebGL(canvas: HTMLCanvasElement | null, options: Use
 	});
 
 	const proxyRef = useRef<WebGLManagerProxyType | null>(null);
+	const sessionRef = useRef<{ canvas: HTMLCanvasElement; cancelled: boolean; release?: ReturnType<typeof setTimeout> } | null>(null);
 	const observerRef = useRef<ResizeObserver | null>(null);
 	const sizeRef = useRef<[number, number]>([0, 0]);
 	const sentUniformsRef = useRef<Record<WebGLUniformName, number | number[]>>({});
@@ -118,13 +119,37 @@ export function useOffscreenWebGL(canvas: HTMLCanvasElement | null, options: Use
 		if (readyRef.current) onReadyRef.current?.();
 	}, []);
 
+	const destroySession = useCallback(() => {
+		const session = sessionRef.current;
+		if (session) {
+			session.cancelled = true;
+			clearTimeout(session.release);
+		}
+		sessionRef.current = null;
+		readyRef.current = false;
+		proxyRef.current?.destroy();
+		proxyRef.current = null;
+	}, []);
+
 	// Initialize WebGL
 	useEffect(() => {
-		if (!canvas || proxyRef.current) return;
+		if (!canvas) return;
+		const release = () => {
+			const session = sessionRef.current;
+			if (!session || !canvas.isConnected) return destroySession();
+			session.release = setTimeout(destroySession);
+		};
+		const previous = sessionRef.current;
+		if (previous?.canvas === canvas) {
+			clearTimeout(previous.release);
+			return release;
+		}
+		if (previous) destroySession();
 
-		setState((prev) => ({ ...prev, isLoading: true, hasError: false, error: null }));
+		setState((prev) => ({ ...prev, isLoading: true, isReady: false, hasError: false, error: null, proxy: null }));
 
-		let cancelled = false;
+		const session = { canvas, cancelled: false };
+		sessionRef.current = session;
 		const initializeWebGL = async () => {
 			try {
 				let size: [number, number] = [canvas.width, canvas.height];
@@ -141,10 +166,10 @@ export function useOffscreenWebGL(canvas: HTMLCanvasElement | null, options: Use
 				const proxy = new WebGLManagerProxy(canvas) as any as WebGLManagerProxyType;
 				proxyRef.current = proxy;
 				proxy.onError = (error) => {
-					if (!cancelled) reportError(error, false);
+					if (!session.cancelled) reportError(error, false);
 				};
 				proxy.onContextRestored = () => {
-					if (!cancelled) handleContextRestored();
+					if (!session.cancelled) handleContextRestored();
 				};
 
 				const steps: Promise<unknown>[] = [
@@ -178,7 +203,7 @@ export function useOffscreenWebGL(canvas: HTMLCanvasElement | null, options: Use
 
 				steps.push(proxy.updateUniformAsync('u_resolution', size), proxy.resizeAsync(size[0], size[1]));
 				await Promise.all(steps);
-				if (cancelled) return;
+				if (session.cancelled) return;
 				setState((prev) => ({
 					...prev,
 					isLoading: false,
@@ -188,20 +213,13 @@ export function useOffscreenWebGL(canvas: HTMLCanvasElement | null, options: Use
 				readyRef.current = true;
 				onReadyRef.current?.();
 			} catch (error) {
-				if (!cancelled) setError(error);
+				if (!session.cancelled) setError(error);
 			}
 		};
 
 		initializeWebGL();
 
-		return () => {
-			cancelled = true;
-			readyRef.current = false;
-			if (proxyRef.current) {
-				proxyRef.current.destroy();
-				proxyRef.current = null;
-			}
-		};
+		return release;
 	}, [canvas]);
 
 	useEffect(() => {

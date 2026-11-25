@@ -9,7 +9,7 @@ Framework-agnostic WebGL fragment shader rendering with an OffscreenCanvas and a
 **[Read the documentation →](https://tomaspietravallo.github.io/offscreen-webgl/)** for the API, live examples, browser requirements, and usage guides.
 
 > [!WARNING]
-> This project is alpha software. The API may change before a stable release.
+> This project is in beta. The API may change before a stable release.
 
 ## Features
 

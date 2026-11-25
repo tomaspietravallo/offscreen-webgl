@@ -9,6 +9,7 @@ import { OffscreenWebGLError, ShaderStage } from './errors';
 declare const process: { env: Record<string, string | undefined> };
 
 const STREAM_ATTACH_TIMEOUT_MS = 1000;
+const VISIBILITY_MARGIN = '100px';
 
 function isProduction(): boolean {
 	try {
@@ -38,6 +39,7 @@ interface UseOffscreenWebGLOptions {
 	functions?: Record<string, RunOnWorkerContextFn>;
 	onError?: (error: OffscreenWebGLError) => void;
 	onReady?: () => void;
+	pauseWhenHidden?: boolean;
 }
 
 interface UseOffscreenWebGLState {
@@ -57,6 +59,7 @@ export function useOffscreenWebGL(canvas: HTMLCanvasElement | null, options: Use
 		uniforms = {},
 		uniformStream,
 		functions = {},
+		pauseWhenHidden = true,
 	} = options;
 
 	useState(() => {
@@ -314,6 +317,46 @@ export function useOffscreenWebGL(canvas: HTMLCanvasElement | null, options: Use
 			setError(error);
 		}
 	}, [canvas, disableResizeObserver, state.isReady]);
+
+	useEffect(() => {
+		const proxy = proxyRef.current;
+		if (!state.isReady || !canvas || !proxy || !pauseWhenHidden) return;
+		let offscreen = false;
+		let hidden = false;
+		let skipped = false;
+		let paused = false;
+		const update = () => {
+			if (paused === (offscreen || hidden || skipped)) return;
+			paused = !paused;
+			proxy.setPaused(paused);
+		};
+		const observer = new IntersectionObserver(
+			(entries) => {
+				offscreen = !entries[entries.length - 1].isIntersecting;
+				update();
+			},
+			{ rootMargin: VISIBILITY_MARGIN, scrollMargin: VISIBILITY_MARGIN } as IntersectionObserverInit
+		);
+		const onVisibilityChange = () => {
+			hidden = document.visibilityState === 'hidden';
+			update();
+		};
+		const onContentVisibilityChange = (event: Event) => {
+			if (!(event.target as Node).contains(canvas)) return;
+			skipped = (event as ContentVisibilityAutoStateChangeEvent).skipped;
+			update();
+		};
+		observer.observe(canvas);
+		onVisibilityChange();
+		document.addEventListener('visibilitychange', onVisibilityChange);
+		document.addEventListener('contentvisibilityautostatechange', onContentVisibilityChange, true);
+		return () => {
+			observer.disconnect();
+			document.removeEventListener('visibilitychange', onVisibilityChange);
+			document.removeEventListener('contentvisibilityautostatechange', onContentVisibilityChange, true);
+			if (paused && proxyRef.current === proxy) proxy.setPaused(false);
+		};
+	}, [canvas, pauseWhenHidden, state.isReady]);
 
 	return state;
 }

@@ -78,6 +78,7 @@ jobs:
             - uses: actions/checkout@v6
               with:
                   fetch-depth: 0
+                  persist-credentials: false
             - uses: actions/setup-node@v6
               with:
                   node-version: '26.13.0'
@@ -85,7 +86,16 @@ jobs:
             - run: npm install --no-package-lock
             - run: npm run build
             - run: git merge-base --is-ancestor v0.0.8 HEAD
+            - uses: actions/create-github-app-token@v2
+              id: release-token
+              with:
+                  app-id: ${{ vars.RELEASE_APP_ID }}
+                  private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
             - run: npx semantic-release
               env:
-                  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  GITHUB_TOKEN: ${{ steps.release-token.outputs.token }}
+                  GIT_AUTHOR_NAME: 'offscreen-webgl-release-bot[bot]'
+                  GIT_AUTHOR_EMAIL: '362792612+offscreen-webgl-release-bot[bot]@users.noreply.github.com'
+                  GIT_COMMITTER_NAME: 'offscreen-webgl-release-bot[bot]'
+                  GIT_COMMITTER_EMAIL: '362792612+offscreen-webgl-release-bot[bot]@users.noreply.github.com'
                   NPM_CONFIG_PROVENANCE: 'true'

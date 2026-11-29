@@ -5,7 +5,7 @@ export default defineConfig({
 	build: {
 		lib: {
 			entry: './index.ts',
-			name: 'react-offscreen-webgl',
+			name: 'offscreen-webgl-react',
 			fileName: (format) => (format === 'cjs' ? 'index.cjs' : `index.${format}.js`),
 			formats: ['cjs', 'es'],
 		},

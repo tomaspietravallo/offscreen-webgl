@@ -2,7 +2,7 @@
   <div class="release-card">
     <span class="release-tag">NPM / LATEST</span>
     <span class="release-version" data-version-status role="status">Loading version…</span>
-    <a href="https://www.npmjs.com/package/react-offscreen-webgl">View on npm</a>
+    <a href="https://www.npmjs.com/package/@offscreen-webgl/react">View on npm</a>
     <div class="release-notes">
       <span data-release-status role="status">Waiting for version…</span>
       <a data-release-link hidden>View release notes on GitHub</a>
@@ -44,7 +44,7 @@
     if (!(versionStatus && releaseStatus && releaseLink instanceof HTMLAnchorElement)) return;
     let version: string;
     try {
-      const response = await fetchWithTimeout('https://registry.npmjs.org/react-offscreen-webgl', {
+      const response = await fetchWithTimeout('https://registry.npmjs.org/@offscreen-webgl%2Freact', {
         headers: { Accept: 'application/vnd.npm.install-v1+json' },
       });
       if (!response.ok) throw new Error('npm registry request failed');

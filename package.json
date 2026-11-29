@@ -1,6 +1,6 @@
 {
 	"name": "react-offscreen-webgl",
-	"version": "0.2.1",
+	"version": "0.3.0",
 	"description": "Render WebGL shaders in React using OffscreenCanvas and a Web Worker",
 	"homepage": "https://tomaspietravallo.github.io/react-offscreen-webgl/",
 	"bugs": {

@@ -103,19 +103,29 @@ You can also load a shader with `fragmentShaderURL`. URL paths beginning with `/
 
 <div className="table-wrap">
 
-| Prop                    | Type                   | Default / purpose                                                          |
-| ----------------------- | ---------------------- | -------------------------------------------------------------------------- |
-| `fragmentShader`        | `string \| string[][]` | Built-in UV gradient; inline fragment source or shader groups.             |
-| `fragmentShaderURL`     | `string \| string[][]` | Fetch fragment source from URL(s); takes precedence over inline source.    |
-| `vertexShader`          | `string`               | Built-in passthrough vertex shader.                                        |
-| `vertexShaderURL`       | `string`               | Fetch vertex source; takes precedence over inline source.                  |
-| `refreshRate`           | `number`               | Render loop frequency in frames per second; default `30`.                  |
-| `disableResizeObserver` | `boolean`              | Default `false`; disables automatic canvas resizing.                       |
-| `uniformStream`         | `UniformStream`        | Numeric uniforms updated outside React; uses shared memory when available. |
-| `u_<name>`              | `number \| number[]`   | Float or float vector uniform.                                             |
-| `f_<name>`              | function               | Run a callback in the worker; names containing `each` run every frame.     |
+| Prop                    | Type                                   | Default / purpose                                                          |
+| ----------------------- | -------------------------------------- | -------------------------------------------------------------------------- |
+| `fragmentShader`        | `string \| string[][]`                 | Built-in UV gradient; inline fragment source or shader groups.             |
+| `fragmentShaderURL`     | `string \| string[][]`                 | Fetch fragment source from URL(s); takes precedence over inline source.    |
+| `vertexShader`          | `string`                               | Built-in passthrough vertex shader.                                        |
+| `vertexShaderURL`       | `string`                               | Fetch vertex source; takes precedence over inline source.                  |
+| `refreshRate`           | `number`                               | Render loop frequency in frames per second; default `30`.                  |
+| `disableResizeObserver` | `boolean`                              | Default `false`; disables automatic canvas resizing.                       |
+| `uniformStream`         | `UniformStream`                        | Numeric uniforms updated outside React; uses shared memory when available. |
+| `pauseWhenHidden`       | `boolean`                              | Default `true`; pauses rendering while the canvas cannot be seen.          |
+| `onError`               | `(error: OffscreenWebGLError) => void` | Called with each failure; see [Errors](#errors).                           |
+| `onReady`               | `() => void`                           | Called when the first frame is painted and after a WebGL context restore.  |
+| `u_<name>`              | `number \| number[]`                   | Float or float vector uniform.                                             |
+| `f_<name>`              | function                               | Run a callback in the worker; names containing `each` run every frame.     |
 
 </div>
+
+### Pausing hidden components
+
+By default, a component stops its frame loop, `f_each` callbacks and repaints while its canvas cannot be seen: when it is outside the viewport or a scroll container (resuming about 100px before it scrolls back in), when the document is hidden, or when `content-visibility: auto` skips it. Uniform props and stream values that change while paused are applied when the component resumes, and it repaints immediately with the current uniforms. Set `pauseWhenHidden={false}` to keep rendering, for example when a callback must keep running in the background.
+
+StrictMode's development remount reuses the same worker state instead of compiling the shaders twice.
+
 </section>
 
 <section id="uniforms">
@@ -205,7 +215,7 @@ A stream can drive multiple canvases. Replacing or removing `uniformStream` disc
 
 ## Worker callbacks
 
-Callbacks receive the manager, frame count, and elapsed time in milliseconds. Call `paintCanvas()` to render a frame. The live example updates a time uniform this way.
+Callbacks receive the manager, frame count, and elapsed time in milliseconds. Call `paintCanvas()` to render a frame. The live example updates a time uniform this way. While a component is paused, `f_each` callbacks do not run, `paintCanvas()` does nothing, the frame count does not advance, and elapsed time excludes the paused period, so animations continue where they stopped instead of jumping ahead.
 
 ```tsx
 <OffscreenWebGL
@@ -233,13 +243,38 @@ Pass nested arrays to `fragmentShader` or `fragmentShaderURL` to configure shade
 
 </section>
 
-<section id="limitations">
+<section id="errors">
 <div className="section-number">08</div>
+
+## Errors
+
+Pass `onError` to receive failures as `OffscreenWebGLError` instances. The canvas also gets `data-error="true"`. Without `onError`, each distinct error is logged to the console once outside production builds.
+
+```tsx
+import { OffscreenWebGL, type OffscreenWebGLError } from 'react-offscreen-webgl';
+
+function report(error: OffscreenWebGLError) {
+	console.error(error.kind, error.message, error.cause);
+}
+
+<OffscreenWebGL fragmentShader={shader} onError={report} />;
+```
+
+`kind` says where the error came from: `compile`, `link`, `fetch`, `callback`, `context-lost`, `worker` or `unsupported`. Compile and link errors include the browser's shader info log unchanged in the message, prefixed with the stage and, for multi-pass shaders, the zero-based group and pass. When the failure started as a thrown error, such as a failed `fetch` or an `f_` callback that throws, that original error is kept as `cause`.
+
+Compile, link, fetch and unsupported errors during setup stop the component from rendering; `data-ready` stays `false` and `onReady` is not called. A callback that throws on every frame is reported once until it throws a different error or is replaced; the other callbacks keep running.
+
+</section>
+
+<section id="limitations">
+<div className="section-number">09</div>
 
 ## Limitations
 
 - The component is browser-only. In an SSR framework, load it on the client (for example, a dynamic import with SSR disabled).
-- Worker callbacks share WebGL state; restore state you change so other components are unaffected.
+- Worker callbacks share WebGL state; restore state you change so other components are unaffected. Rendering sets its own viewport and scissor box and restores the scissor state afterwards.
+- After a WebGL context restore, GL objects that worker callbacks created themselves are invalid and must be recreated.
+- The transferred canvas output is released when the canvas element is garbage collected.
 - Media and camera textures are not yet supported.
 - The worker ships inside the package and starts from a `blob:` URL. With a Content Security Policy, allow `worker-src blob:`.
 - The library requires the browser features listed below. The example needs WebGL enabled to render.
@@ -249,7 +284,7 @@ Pass nested arrays to `fragmentShader` or `fragmentShaderURL` to configure shade
 </section>
 
 <section id="versions">
-<div className="section-number">09</div>
+<div className="section-number">10</div>
 
 ## Versions and releases
 

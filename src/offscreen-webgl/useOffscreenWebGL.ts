@@ -4,8 +4,28 @@ import { WebGLManagerProxy, WebGLManagerProxyType } from './proxy';
 import { DEFAULT_FS_SHADER, DEFAULT_VS_SHADER } from '../defaults';
 import type { UniformStream } from './uniform-stream';
 import { FrameTask, scheduleFrames } from './frame-scheduler';
+import { OffscreenWebGLError, ShaderStage } from './errors';
+
+declare const process: { env: Record<string, string | undefined> };
 
 const STREAM_ATTACH_TIMEOUT_MS = 1000;
+const VISIBILITY_MARGIN = '100px';
+
+function isProduction(): boolean {
+	try {
+		return process.env.NODE_ENV === 'production';
+	} catch {
+		return false;
+	}
+}
+
+function resolveShaderURL(url: string, stage: ShaderStage): string {
+	try {
+		return new URL(url, window.location.origin).toString();
+	} catch (error) {
+		throw new OffscreenWebGLError('fetch', `Invalid ${stage} shader URL ${url}`, error);
+	}
+}
 
 interface UseOffscreenWebGLOptions {
 	vertexShader?: string;
@@ -17,13 +37,16 @@ interface UseOffscreenWebGLOptions {
 	uniforms?: Record<WebGLUniformName, number | number[]>;
 	uniformStream?: UniformStream;
 	functions?: Record<string, RunOnWorkerContextFn>;
+	onError?: (error: OffscreenWebGLError) => void;
+	onReady?: () => void;
+	pauseWhenHidden?: boolean;
 }
 
 interface UseOffscreenWebGLState {
 	isLoading: boolean;
 	isReady: boolean;
 	hasError: boolean;
-	error: Error | null;
+	error: OffscreenWebGLError | null;
 	proxy: WebGLManagerProxyType | null;
 }
 
@@ -36,6 +59,7 @@ export function useOffscreenWebGL(canvas: HTMLCanvasElement | null, options: Use
 		uniforms = {},
 		uniformStream,
 		functions = {},
+		pauseWhenHidden = true,
 	} = options;
 
 	useState(() => {
@@ -54,6 +78,7 @@ export function useOffscreenWebGL(canvas: HTMLCanvasElement | null, options: Use
 	});
 
 	const proxyRef = useRef<WebGLManagerProxyType | null>(null);
+	const sessionRef = useRef<{ canvas: HTMLCanvasElement; cancelled: boolean; release?: ReturnType<typeof setTimeout> } | null>(null);
 	const observerRef = useRef<ResizeObserver | null>(null);
 	const sizeRef = useRef<[number, number]>([0, 0]);
 	const sentUniformsRef = useRef<Record<WebGLUniformName, number | number[]>>({});
@@ -61,24 +86,70 @@ export function useOffscreenWebGL(canvas: HTMLCanvasElement | null, options: Use
 	const sentRefreshRateRef = useRef<number | null>(null);
 	const refreshRateRef = useRef(refreshRate);
 	refreshRateRef.current = refreshRate;
+	const onErrorRef = useRef(options.onError);
+	onErrorRef.current = options.onError;
+	const onReadyRef = useRef(options.onReady);
+	onReadyRef.current = options.onReady;
+	const readyRef = useRef(false);
+	const loggedErrorsRef = useRef(new Set<string>());
 
-	const setError = useCallback((error: Error) => {
+	const reportError = useCallback((cause: unknown, fatal: boolean) => {
+		const error = OffscreenWebGLError.from(cause);
 		setState((prev) => ({
 			...prev,
 			hasError: true,
 			error,
 			isLoading: false,
-			isReady: false,
+			isReady: fatal ? false : prev.isReady,
 		}));
+		if (onErrorRef.current) {
+			onErrorRef.current(error);
+			return;
+		}
+		const key = `${error.kind}:${error.message}`;
+		if (isProduction() || loggedErrorsRef.current.has(key)) return;
+		loggedErrorsRef.current.add(key);
+		console.error('[OffscreenWebGL]', error);
+	}, []);
+
+	const setError = useCallback((error: unknown) => reportError(error, true), [reportError]);
+
+	const handleContextRestored = useCallback(() => {
+		setState((prev) => (prev.error?.kind === 'context-lost' ? { ...prev, hasError: false, error: null } : prev));
+		if (readyRef.current) onReadyRef.current?.();
+	}, []);
+
+	const destroySession = useCallback(() => {
+		const session = sessionRef.current;
+		if (session) {
+			session.cancelled = true;
+			clearTimeout(session.release);
+		}
+		sessionRef.current = null;
+		readyRef.current = false;
+		proxyRef.current?.destroy();
+		proxyRef.current = null;
 	}, []);
 
 	// Initialize WebGL
 	useEffect(() => {
-		if (!canvas || proxyRef.current) return;
+		if (!canvas) return;
+		const release = () => {
+			const session = sessionRef.current;
+			if (!session || !canvas.isConnected) return destroySession();
+			session.release = setTimeout(destroySession);
+		};
+		const previous = sessionRef.current;
+		if (previous?.canvas === canvas) {
+			clearTimeout(previous.release);
+			return release;
+		}
+		if (previous) destroySession();
 
-		setState((prev) => ({ ...prev, isLoading: true, hasError: false, error: null }));
+		setState((prev) => ({ ...prev, isLoading: true, isReady: false, hasError: false, error: null, proxy: null }));
 
-		let cancelled = false;
+		const session = { canvas, cancelled: false };
+		sessionRef.current = session;
 		const initializeWebGL = async () => {
 			try {
 				let size: [number, number] = [canvas.width, canvas.height];
@@ -94,10 +165,16 @@ export function useOffscreenWebGL(canvas: HTMLCanvasElement | null, options: Use
 				sizeRef.current = size;
 				const proxy = new WebGLManagerProxy(canvas) as any as WebGLManagerProxyType;
 				proxyRef.current = proxy;
+				proxy.onError = (error) => {
+					if (!session.cancelled) reportError(error, false);
+				};
+				proxy.onContextRestored = () => {
+					if (!session.cancelled) handleContextRestored();
+				};
 
 				const steps: Promise<unknown>[] = [
 					options.vertexShaderURL
-						? proxy.setRemoteVertexShaderAsync(new URL(options.vertexShaderURL, window.location.origin).toString())
+						? proxy.setRemoteVertexShaderAsync(resolveShaderURL(options.vertexShaderURL, 'vertex'))
 						: proxy.setVertexShaderAsync(vertexShader),
 				];
 
@@ -105,7 +182,7 @@ export function useOffscreenWebGL(canvas: HTMLCanvasElement | null, options: Use
 					steps.push(
 						Array.isArray(options.fragmentShaderURL)
 							? proxy.setRemoteFragmentShaderGroupsAsync(options.fragmentShaderURL)
-							: proxy.setRemoteFragmentShadersAsync(new URL(options.fragmentShaderURL, window.location.origin).toString())
+							: proxy.setRemoteFragmentShadersAsync(resolveShaderURL(options.fragmentShaderURL, 'fragment'))
 					);
 				} else {
 					steps.push(
@@ -126,27 +203,23 @@ export function useOffscreenWebGL(canvas: HTMLCanvasElement | null, options: Use
 
 				steps.push(proxy.updateUniformAsync('u_resolution', size), proxy.resizeAsync(size[0], size[1]));
 				await Promise.all(steps);
-				if (cancelled) return;
+				if (session.cancelled) return;
 				setState((prev) => ({
 					...prev,
 					isLoading: false,
 					isReady: true,
 					proxy,
 				}));
+				readyRef.current = true;
+				onReadyRef.current?.();
 			} catch (error) {
-				if (!cancelled) setError(error as Error);
+				if (!session.cancelled) setError(error);
 			}
 		};
 
 		initializeWebGL();
 
-		return () => {
-			cancelled = true;
-			if (proxyRef.current) {
-				proxyRef.current.destroy();
-				proxyRef.current = null;
-			}
-		};
+		return release;
 	}, [canvas]);
 
 	useEffect(() => {
@@ -181,7 +254,7 @@ export function useOffscreenWebGL(canvas: HTMLCanvasElement | null, options: Use
 				(error) => {
 					clearTimeout(attachTimeout);
 					if (error instanceof DOMException && error.name === 'DataCloneError') useMessages();
-					else if (active) setError(error as Error);
+					else if (active) setError(error);
 				}
 			);
 		} else useMessages();
@@ -218,7 +291,7 @@ export function useOffscreenWebGL(canvas: HTMLCanvasElement | null, options: Use
 				proxyRef.current.runOnContext(key, fn, key.includes('each'));
 			}
 		} catch (error) {
-			setError(error as Error);
+			setError(error);
 		}
 	}, [functions, state.isReady]);
 
@@ -230,7 +303,7 @@ export function useOffscreenWebGL(canvas: HTMLCanvasElement | null, options: Use
 			sentRefreshRateRef.current = refreshRate;
 			proxyRef.current.setFrameRate(refreshRate);
 		} catch (error) {
-			setError(error as Error);
+			setError(error);
 		}
 	}, [refreshRate, state.isReady]);
 
@@ -259,9 +332,49 @@ export function useOffscreenWebGL(canvas: HTMLCanvasElement | null, options: Use
 				observerRef.current = null;
 			};
 		} catch (error) {
-			setError(error as Error);
+			setError(error);
 		}
 	}, [canvas, disableResizeObserver, state.isReady]);
+
+	useEffect(() => {
+		const proxy = proxyRef.current;
+		if (!state.isReady || !canvas || !proxy || !pauseWhenHidden) return;
+		let offscreen = false;
+		let hidden = false;
+		let skipped = false;
+		let paused = false;
+		const update = () => {
+			if (paused === (offscreen || hidden || skipped)) return;
+			paused = !paused;
+			proxy.setPaused(paused);
+		};
+		const observer = new IntersectionObserver(
+			(entries) => {
+				offscreen = !entries[entries.length - 1].isIntersecting;
+				update();
+			},
+			{ rootMargin: VISIBILITY_MARGIN, scrollMargin: VISIBILITY_MARGIN } as IntersectionObserverInit
+		);
+		const onVisibilityChange = () => {
+			hidden = document.visibilityState === 'hidden';
+			update();
+		};
+		const onContentVisibilityChange = (event: Event) => {
+			if (!(event.target as Node).contains(canvas)) return;
+			skipped = (event as ContentVisibilityAutoStateChangeEvent).skipped;
+			update();
+		};
+		observer.observe(canvas);
+		onVisibilityChange();
+		document.addEventListener('visibilitychange', onVisibilityChange);
+		document.addEventListener('contentvisibilityautostatechange', onContentVisibilityChange, true);
+		return () => {
+			observer.disconnect();
+			document.removeEventListener('visibilitychange', onVisibilityChange);
+			document.removeEventListener('contentvisibilityautostatechange', onContentVisibilityChange, true);
+			if (paused && proxyRef.current === proxy) proxy.setPaused(false);
+		};
+	}, [canvas, pauseWhenHidden, state.isReady]);
 
 	return state;
 }

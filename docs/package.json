@@ -1,5 +1,5 @@
 {
-	"name": "react-offscreen-webgl-docs",
+	"name": "offscreen-webgl-docs",
 	"private": true,
 	"type": "module",
 	"scripts": {

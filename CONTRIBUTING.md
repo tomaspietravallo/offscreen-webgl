@@ -7,7 +7,7 @@ If you want to contribute to this project, be sure to check the issues and the [
 
 ## Issues
 
-If you are using React Offscreen WebGL in your app and find an issue, [let me know!](https://github.com/tomaspietravallo/react-offscreen-webgl/issues). Please be sure to check your use case is not covered by an existing issue
+If you are using React Offscreen WebGL in your app and find an issue, [let me know!](https://github.com/tomaspietravallo/offscreen-webgl/issues). Please be sure to check your use case is not covered by an existing issue
 
 ## Code contributions
 
@@ -55,7 +55,7 @@ npm test
 The package is published as `@offscreen-webgl/react` (previously `react-offscreen-webgl`). Publishing uses [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) and does not require an npm token in GitHub Actions. Releases include a provenance attestation. In the npm package settings, configure a GitHub Actions trusted publisher with:
 
 - Owner: `tomaspietravallo`
-- Repository: `react-offscreen-webgl`
+- Repository: `offscreen-webgl`
 - Workflow filename: `publish.yml`
 - Environment: leave empty
 - Allow `npm publish` for this trusted publisher

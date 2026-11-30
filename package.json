@@ -1,26 +1,18 @@
 {
-	"name": "@offscreen-webgl/react",
-	"version": "0.4.0",
-	"description": "Render WebGL shaders in React using OffscreenCanvas and a Web Worker",
+	"name": "offscreen-webgl-workspace",
+	"private": true,
+	"description": "Development workspace for @offscreen-webgl/core and @offscreen-webgl/react",
 	"homepage": "https://tomaspietravallo.github.io/offscreen-webgl/",
 	"bugs": {
 		"url": "https://github.com/tomaspietravallo/offscreen-webgl/issues"
 	},
-	"exports": {
-		"types": "./dist/src/index.d.ts",
-		"import": "./dist/index.es.js",
-		"require": "./dist/index.cjs"
-	},
-	"main": "./dist/index.cjs",
-	"types": "./dist/src/index.d.ts",
 	"type": "module",
-	"files": [
-		"dist",
-		"README.md",
-		"CONTRIBUTING.md"
+	"workspaces": [
+		"packages/*"
 	],
 	"scripts": {
-		"build": "tsc && vite build",
+		"build": "npm run build --workspaces",
+		"typecheck": "npm run typecheck --workspaces",
 		"dev": "cd tests/vite && npm run dev",
 		"format": "prettier --write .",
 		"format:check": "prettier --check .",
@@ -35,23 +27,12 @@
 		"test:package": "npm run build && node tests/package/run.mjs",
 		"prepare": "husky"
 	},
-	"keywords": [
-		"react",
-		"webgl",
-		"offscreen-canvas",
-		"web-worker",
-		"shader",
-		"glsl"
-	],
 	"repository": {
 		"type": "git",
 		"url": "git+https://github.com/tomaspietravallo/offscreen-webgl.git"
 	},
 	"author": "Tomás Pietravallo",
 	"license": "MIT",
-	"peerDependencies": {
-		"react": ">=17"
-	},
 	"devDependencies": {
 		"@ark/attest": "0.58.0",
 		"@semantic-release/git": "11.0.1",
@@ -78,8 +59,5 @@
 		"*.{js,jsx,ts,tsx,json,css,md}": [
 			"prettier --write"
 		]
-	},
-	"publishConfig": {
-		"access": "public"
 	}
 }

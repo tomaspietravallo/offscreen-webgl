@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { OffscreenWebGLError, shaderLabel } from '../../src/offscreen-webgl/errors';
+import { OffscreenWebGLError, shaderLabel } from '../../packages/core/src/errors';
 
 describe('OffscreenWebGLError', () => {
 	it('keeps the original error as its cause', () => {

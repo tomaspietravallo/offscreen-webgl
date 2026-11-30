@@ -1,8 +1,10 @@
 import { createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
-import { OffscreenWebGL } from '../../src/offscreen-webgl/offscreen-webgl';
-import { WebGLManagerProxy } from '../../src/offscreen-webgl/proxy';
+import { OffscreenWebGL } from '../../packages/react/src';
+import { getDefaultRuntime } from '../../packages/core/src/runtime';
+import { getOrThrow } from '../../packages/core/src/fx/result';
+import { promisify } from './helpers';
 
 const gradient = `precision highp float;
 uniform vec2 u_resolution;
@@ -65,8 +67,8 @@ describe('WebGL context loss', () => {
 				)
 			);
 		const canvas = (key: string) => container.querySelector<HTMLCanvasElement>(`[data-instance="${key}"] canvas`)!;
-		const control = new WebGLManagerProxy(document.createElement('canvas'));
-		control.onError = () => {};
+		const control = promisify(getOrThrow(getDefaultRuntime().connect(document.createElement('canvas'))));
+		control.session.subscribe(() => {});
 		try {
 			render(0, 4);
 			await vi.waitFor(() => {

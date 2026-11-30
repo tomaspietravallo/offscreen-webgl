@@ -1,4 +1,4 @@
-import { OffscreenWebGL } from '../../../src/index';
+import { OffscreenWebGL } from '../../../packages/react/src';
 
 const shader = `
 precision highp float;

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createUniformStream, createUniformStreamReader } from '../../src/offscreen-webgl/uniform-stream';
+import { createUniformStream, createUniformStreamReader } from '../../packages/core/src/uniform-stream';
 
 afterEach(() => vi.unstubAllGlobals());
 

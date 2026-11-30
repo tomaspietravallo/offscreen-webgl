@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 
 const headed = process.env.HEADED === 'true';
@@ -23,6 +24,8 @@ export default defineConfig({
 		headers: isolated ? { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' } : {},
 	},
 	optimizeDeps: { include: ['react/jsx-dev-runtime'] },
+	// The React shim imports the core by package name; resolve it to the source in development.
+	resolve: { alias: { '@offscreen-webgl/core': fileURLToPath(new URL('./packages/core/src/index.ts', import.meta.url)) } },
 	test: {
 		projects: [
 			{

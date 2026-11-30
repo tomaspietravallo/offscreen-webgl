@@ -12,7 +12,8 @@ import { build, createServer, preview } from 'vite';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const fixture = resolve(root, 'tests/package/fixture');
-const installed = resolve(fixture, 'node_modules/@offscreen-webgl/react');
+const packages = ['core', 'react'];
+const installed = (name) => resolve(fixture, 'node_modules/@offscreen-webgl', name);
 const cacheDir = resolve(fixture, 'node_modules/.vite');
 const expected = [
 	[255, 0, 0, 255],
@@ -58,6 +59,16 @@ const cases = {
 		const script = await bundle('src/hydrate.js', 'esm', /node_modules\/@offscreen-webgl\/react\/dist\/index\.es\.js$/);
 		await serve(server.render, script, 'module', (url) => checkPage('server render + hydration', url));
 	},
+	'element-esm': async () => {
+		const { markup } = await import(pathToFileURL(resolve(fixture, 'src/element.js')).href);
+		const script = await bundle('src/element-client.js', 'esm', /node_modules\/@offscreen-webgl\/core\/dist\/index\.es\.js$/);
+		await serve(
+			() => markup,
+			script,
+			'module',
+			(url) => checkPage('custom element', url)
+		);
+	},
 	'ssr-cjs': async () => {
 		const server = createRequire(import.meta.url)(resolve(fixture, 'src/server.cjs'));
 		assert.match(server.entry, /node_modules\/@offscreen-webgl\/react\/dist\/index\.cjs$/, 'Node must require the CommonJS entry');
@@ -86,21 +97,38 @@ try {
 async function install() {
 	const packDir = await mkdtemp(join(tmpdir(), 'offscreen-webgl-pack-'));
 	try {
-		execFileSync('npm', ['pack', '--ignore-scripts', '--pack-destination', packDir], { cwd: root, stdio: 'ignore' });
-		const [filename] = (await readdir(packDir)).filter((name) => name.endsWith('.tgz'));
-		await rm(installed, { recursive: true, force: true });
-		await mkdir(installed, { recursive: true });
-		execFileSync('tar', ['-xzf', join(packDir, filename), '-C', installed, '--strip-components=1']);
+		for (const name of packages) {
+			execFileSync('npm', ['pack', '--ignore-scripts', '--pack-destination', packDir], {
+				cwd: resolve(root, 'packages', name),
+				stdio: 'ignore',
+			});
+			const [filename] = (await readdir(packDir)).filter((file) => file.endsWith('.tgz') && file.includes(`-${name}-`));
+			await rm(installed(name), { recursive: true, force: true });
+			await mkdir(installed(name), { recursive: true });
+			execFileSync('tar', ['-xzf', join(packDir, filename), '-C', installed(name), '--strip-components=1']);
+		}
 	} finally {
 		await rm(packDir, { recursive: true, force: true });
 	}
 }
 
 async function checkDist() {
-	for (const file of (await readdir(join(installed, 'dist'))).filter((name) => /\.(c|m)?js$/.test(name))) {
-		const source = await readFile(join(installed, 'dist', file), 'utf8');
-		assert.doesNotMatch(source, /__CLIENT_INTERNALS_DO_NOT_USE|__SECRET_INTERNALS_DO_NOT_USE/, `${file} must not bundle React`);
-		assert.doesNotMatch(source, /["'`]\/assets\//, `${file} must not reference root-relative assets`);
+	for (const name of packages) {
+		const dist = join(installed(name), 'dist');
+		for (const file of (await readdir(dist)).filter((file) => /\.(c|m)?js$/.test(file))) {
+			const source = await readFile(join(dist, file), 'utf8');
+			const label = `@offscreen-webgl/${name}/dist/${file}`;
+			assert.doesNotMatch(source, /__CLIENT_INTERNALS_DO_NOT_USE|__SECRET_INTERNALS_DO_NOT_USE/, `${label} must not bundle React`);
+			assert.doesNotMatch(source, /["'`]\/assets\//, `${label} must not reference root-relative assets`);
+			if (name === 'react') {
+				assert.doesNotMatch(
+					source,
+					/transferControlToOffscreen|createWorkerHost/,
+					`${label} must import the core instead of bundling it`
+				);
+				assert.match(source, /@offscreen-webgl\/core/, `${label} must import @offscreen-webgl/core`);
+			}
+		}
 	}
 }
 
@@ -115,11 +143,15 @@ async function bundle(entry, format, expectedEntry) {
 		metafile: true,
 		logLevel: 'silent',
 		define: { 'process.env.NODE_ENV': '"development"' },
+		// Resolve like a consumer: ignore the repository tsconfig, whose paths map the core to its source.
+		tsconfigRaw: '{}',
 	});
 	assert.ok(
 		Object.keys(result.metafile.inputs).some((input) => expectedEntry.test(input)),
 		`${entry} must bundle the entry matching ${expectedEntry}`
 	);
+	const fromSource = Object.keys(result.metafile.inputs).filter((input) => !input.includes('node_modules') && !input.startsWith('src/'));
+	assert.deepEqual(fromSource, [], `${entry} must use the installed packages, not repository files`);
 	return result.outputFiles[0].text;
 }
 

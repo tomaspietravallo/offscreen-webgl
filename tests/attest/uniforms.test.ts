@@ -1,6 +1,6 @@
 import { attest } from '@ark/attest';
 import { it } from 'vitest';
-import type { UniformsOfSource } from '../../src';
+import type { UniformsOfSource } from '../../packages/core/src';
 
 it('infers the exact types of supported uniforms', () => {
 	type Uniforms = UniformsOfSource<`uniform vec3 u_color; uniform float u_opacity;`>;

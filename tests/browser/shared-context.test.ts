@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_VS_SHADER } from '../../src/defaults';
-import { WebGLManagerProxy } from '../../src/offscreen-webgl/proxy';
+import { DEFAULT_VS_SHADER } from '../../packages/core/src/defaults';
+import { createRuntime, type RuntimeMode, type Session } from '../../packages/core/src/runtime';
+import { getOrThrow } from '../../packages/core/src/fx/result';
+import { promisify } from './helpers';
 
 const gradient = `precision mediump float;
 uniform vec2 u_resolution;
@@ -15,20 +17,6 @@ uniform vec2 u_resolution;
 uniform float u_blue;
 void main() { gl_FragColor = vec4(gl_FragCoord.xy / u_resolution, u_blue, 1.0); }`;
 
-async function create(fragmentShader: string, width: number, height: number) {
-	const canvas = document.createElement('canvas');
-	const proxy = new WebGLManagerProxy(canvas);
-	await proxy.setVertexShaderAsync(DEFAULT_VS_SHADER);
-	await proxy.setFragmentShadersAsync([fragmentShader]);
-	await proxy.setupWholeScreenQuadAsync();
-	await proxy.updateUniformsAsync({ u_resolution: [width, height], u_blue: 0 });
-	await proxy.resizeAsync(width, height);
-	return { canvas, proxy };
-}
-
-const sharedSize = (proxy: InstanceType<typeof WebGLManagerProxy>) =>
-	proxy.runOnContextAsync('size', (manager) => [manager.getGLContext().canvas.width, manager.getGLContext().canvas.height]);
-
 function pixel(canvas: HTMLCanvasElement, x: number, y: number): number[] {
 	const copy = document.createElement('canvas');
 	copy.width = canvas.width;
@@ -38,7 +26,24 @@ function pixel(canvas: HTMLCanvasElement, x: number, y: number): number[] {
 	return Array.from(context.getImageData(x, y, 1, 1).data);
 }
 
-describe('shared worker context', () => {
+describe.each<Exclude<RuntimeMode, 'auto'>>(['worker', 'main-thread'])('shared context (%s)', (mode) => {
+	const runtime = createRuntime({ mode });
+	const connect = (canvas: HTMLCanvasElement): Session => getOrThrow(runtime.connect(canvas));
+
+	async function create(fragmentShader: string, width: number, height: number) {
+		const canvas = document.createElement('canvas');
+		const proxy = promisify(connect(canvas));
+		await proxy.setVertexShaderAsync(DEFAULT_VS_SHADER);
+		await proxy.setFragmentShadersAsync([fragmentShader]);
+		await proxy.setupWholeScreenQuadAsync();
+		await proxy.updateUniformsAsync({ u_resolution: [width, height], u_blue: 0 });
+		await proxy.resizeAsync(width, height);
+		return { canvas, proxy };
+	}
+
+	const sharedSize = (proxy: ReturnType<typeof promisify>) =>
+		proxy.runOnContextAsync('size', (manager) => [manager.getGLContext().canvas.width, manager.getGLContext().canvas.height]);
+
 	it('renders independent local coordinates and multipass output with one context', async () => {
 		const canvases = Array.from({ length: 20 }, () => {
 			const canvas = document.createElement('canvas');
@@ -46,7 +51,7 @@ describe('shared worker context', () => {
 			canvas.height = 4;
 			return canvas;
 		});
-		const proxies = canvases.map((canvas) => new WebGLManagerProxy(canvas));
+		const proxies = canvases.map((canvas) => promisify(connect(canvas)));
 		let firstDestroyed = false;
 		try {
 			await Promise.all(
@@ -90,7 +95,7 @@ describe('shared worker context', () => {
 			[2, 16],
 		];
 		const canvases = sizes.map(() => document.createElement('canvas'));
-		const proxies = canvases.map((canvas) => new WebGLManagerProxy(canvas));
+		const proxies = canvases.map((canvas) => promisify(connect(canvas)));
 		try {
 			await Promise.all(
 				proxies.map(async (proxy, index) => {

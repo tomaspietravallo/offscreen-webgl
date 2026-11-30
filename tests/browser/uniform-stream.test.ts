@@ -1,7 +1,7 @@
 import { createElement, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, inject, it, vi } from 'vitest';
-import { createUniformStream, OffscreenWebGL, type UniformStream } from '../../src';
+import { createUniformStream, OffscreenWebGL, type UniformStream } from '../../packages/react/src';
 
 declare module 'vitest' {
 	export interface ProvidedContext {

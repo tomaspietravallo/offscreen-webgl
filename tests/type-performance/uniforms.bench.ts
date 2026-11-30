@@ -1,6 +1,6 @@
 import { bench } from '@ark/attest';
-import type { UniformsOfSource } from '../../src';
-import type { ShaderUniformProps } from '../../src/offscreen-webgl/uniform-types';
+import type { UniformsOfSource } from '../../packages/core/src';
+import type { ShaderUniformProps } from '../../packages/core/src/uniform-types';
 
 // Prime shared types without caching the benchmarked shader literals.
 type Baseline = UniformsOfSource<'uniform float u_baseline;'>;

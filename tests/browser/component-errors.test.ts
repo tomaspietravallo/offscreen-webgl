@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { OffscreenWebGL, OffscreenWebGLError } from '../../src';
+import { OffscreenWebGL, OffscreenWebGLError } from '../../packages/react/src';
 
 const broken = `precision mediump float;
 void main() {

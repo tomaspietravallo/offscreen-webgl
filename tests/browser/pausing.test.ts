@@ -1,10 +1,12 @@
 import { createElement, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterAll, describe, expect, it, vi } from 'vitest';
-import { OffscreenWebGL } from '../../src/offscreen-webgl/offscreen-webgl';
-import { createUniformStream } from '../../src/offscreen-webgl/uniform-stream';
-import { WebGLManagerProxy } from '../../src/offscreen-webgl/proxy';
-import type { RunOnWorkerContextFn } from '../../src/offscreen-webgl/gl-manager';
+import { OffscreenWebGL } from '../../packages/react/src';
+import { createUniformStream } from '../../packages/core/src/uniform-stream';
+import { getDefaultRuntime } from '../../packages/core/src/runtime';
+import { getOrThrow } from '../../packages/core/src/fx/result';
+import { promisify } from './helpers';
+import type { RunOnWorkerContextFn } from '../../packages/core/src/renderer/renderer';
 
 const shader = `precision mediump float;
 uniform vec3 u_color;
@@ -16,12 +18,11 @@ const tick: RunOnWorkerContextFn = (_manager, _frame, time) => {
 	state.time = time;
 };
 
-const probe = new WebGLManagerProxy(document.createElement('canvas'));
+const probe = promisify(getOrThrow(getDefaultRuntime().connect(document.createElement('canvas'))));
 afterAll(() => probe.destroyAsync());
 
 const ticks = () => probe.runOnContextAsync('ticks', () => ({ ...((globalThis as any).pausingTest ?? { ticks: 0, time: 0 }) }));
-const liveManagers = () =>
-	probe.runOnContextAsync('live', (manager) => (manager.constructor as any).liveManagers.get((manager as any).canvas).size as number);
+const liveManagers = () => probe.runOnContextAsync('live', (manager) => manager.surface.renderers);
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function expectStopped() {

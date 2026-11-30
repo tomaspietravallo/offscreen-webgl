@@ -1,4 +1,4 @@
-import { createUniformStream, OffscreenWebGL, type UniformStream, type UniformsOfSource } from '../../src';
+import { createUniformStream, OffscreenWebGL, type UniformStream, type UniformsOfSource } from '../../packages/react/src';
 
 const fragment = `
 precision highp float;

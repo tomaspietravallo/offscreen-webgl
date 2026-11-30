@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { scheduleFrames } from '../../src/offscreen-webgl/frame-scheduler';
+import { createFrameScheduler } from '../../packages/core/src/frame-scheduler';
+
+const scheduleFrames = (interval: number, run: (now: number) => void) => createFrameScheduler().schedule(interval, run);
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 

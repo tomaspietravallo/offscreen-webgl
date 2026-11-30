@@ -1,5 +1,5 @@
 import './App.css';
-import { OffscreenWebGL } from '../../../src/index';
+import { OffscreenWebGL } from '../../../packages/react/src';
 import { Suspense, useEffect, useRef, useState } from 'react';
 
 function OffscreenWebGLContainer(props) {

@@ -64,7 +64,7 @@
     const tag = `v${version}`;
     try {
       const response = await fetchWithTimeout(
-        `https://api.github.com/repos/tomaspietravallo/react-offscreen-webgl/releases/tags/${encodeURIComponent(tag)}`
+        `https://api.github.com/repos/tomaspietravallo/offscreen-webgl/releases/tags/${encodeURIComponent(tag)}`
       );
       if (response.status === 404) {
         releaseStatus.textContent = 'No GitHub release notes for this version.';
@@ -73,7 +73,7 @@
       if (!response.ok) throw new Error('GitHub release request failed');
       const release = await response.json();
       if (release.tag_name !== tag) throw new Error('GitHub release tag mismatch');
-      releaseLink.href = `https://github.com/tomaspietravallo/react-offscreen-webgl/releases/tag/${encodeURIComponent(tag)}`;
+      releaseLink.href = `https://github.com/tomaspietravallo/offscreen-webgl/releases/tag/${encodeURIComponent(tag)}`;
       releaseLink.hidden = false;
       releaseStatus.textContent = '';
     } catch {

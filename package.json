@@ -2,9 +2,9 @@
 	"name": "@offscreen-webgl/react",
 	"version": "0.3.0",
 	"description": "Render WebGL shaders in React using OffscreenCanvas and a Web Worker",
-	"homepage": "https://tomaspietravallo.github.io/react-offscreen-webgl/",
+	"homepage": "https://tomaspietravallo.github.io/offscreen-webgl/",
 	"bugs": {
-		"url": "https://github.com/tomaspietravallo/react-offscreen-webgl/issues"
+		"url": "https://github.com/tomaspietravallo/offscreen-webgl/issues"
 	},
 	"exports": {
 		"types": "./dist/src/index.d.ts",
@@ -45,7 +45,7 @@
 	],
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/tomaspietravallo/react-offscreen-webgl.git"
+		"url": "git+https://github.com/tomaspietravallo/offscreen-webgl.git"
 	},
 	"author": "Tomás Pietravallo",
 	"license": "MIT",

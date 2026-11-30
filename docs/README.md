@@ -10,7 +10,7 @@ npm run build
 npm run preview
 ```
 
-The configured base path is `/react-offscreen-webgl/`, including in local preview. The static output is in `docs/dist`.
+The configured base path is `/offscreen-webgl/`, including in local preview. The static output is in `docs/dist`.
 
 ## Browser compatibility guidance
 
@@ -20,4 +20,4 @@ Run `npm run compat:check` from `docs` to report API compatibility warnings for 
 
 ## GitHub Pages
 
-After the repository owner authorizes publication, set **Settings → Pages → Build and deployment → Source** to **GitHub Actions**, and ensure Actions and Pages deployments are allowed in repository settings. The **Deploy documentation** workflow runs automatically when a push to `main` changes documentation or library source; it can also be run manually from the Actions tab. It builds and deploys to `https://tomaspietravallo.github.io/react-offscreen-webgl/`; the `github-pages` environment may require approval if configured. Once Pages is configured, merging this change triggers a deployment because it changes documentation or library source. Update `site` and `base` in `astro.config.mjs` if the repository or hosting URL changes.
+After the repository owner authorizes publication, set **Settings → Pages → Build and deployment → Source** to **GitHub Actions**, and ensure Actions and Pages deployments are allowed in repository settings. The **Deploy documentation** workflow runs automatically when a push to `main` changes documentation or library source; it can also be run manually from the Actions tab. It builds and deploys to `https://tomaspietravallo.github.io/offscreen-webgl/`; the `github-pages` environment may require approval if configured. Once Pages is configured, merging this change triggers a deployment because it changes documentation or library source. Update `site` and `base` in `astro.config.mjs` if the repository or hosting URL changes.

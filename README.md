@@ -7,7 +7,7 @@
 
 Render WebGL fragment shaders in React with an OffscreenCanvas and a shared Web Worker.
 
-**[Read the documentation →](https://tomaspietravallo.github.io/react-offscreen-webgl/)** for the API, live examples, browser requirements, and usage guides.
+**[Read the documentation →](https://tomaspietravallo.github.io/offscreen-webgl/)** for the API, live examples, browser requirements, and usage guides.
 
 > [!WARNING]
 > This project is alpha software. The API may change before a stable release.
@@ -54,8 +54,8 @@ export default function App() {
 }
 ```
 
-The component is browser-only; in an SSR framework, load it on the client. If you use a Content Security Policy, allow `worker-src blob:`. See the [documentation](https://tomaspietravallo.github.io/react-offscreen-webgl/) for browser compatibility and more examples.
+The component is browser-only; in an SSR framework, load it on the client. If you use a Content Security Policy, allow `worker-src blob:`. See the [documentation](https://tomaspietravallo.github.io/offscreen-webgl/) for browser compatibility and more examples.
 
 ## Project links
 
-[Documentation](https://tomaspietravallo.github.io/react-offscreen-webgl/) · [Releases](https://github.com/tomaspietravallo/react-offscreen-webgl/releases) · [Contributing](./CONTRIBUTING.md) · [MIT License](./LICENSE)
+[Documentation](https://tomaspietravallo.github.io/offscreen-webgl/) · [Releases](https://github.com/tomaspietravallo/offscreen-webgl/releases) · [Contributing](./CONTRIBUTING.md) · [MIT License](./LICENSE)

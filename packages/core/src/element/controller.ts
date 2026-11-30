@@ -27,6 +27,7 @@ import {
 } from './config';
 
 const STREAM_ATTACH_TIMEOUT_MS = 1000;
+const SHADER_KEYS: readonly (keyof OffscreenWebGLConfig)[] = ['vertexShader', 'vertexShaderURL', 'fragmentShader', 'fragmentShaderURL'];
 const VISIBILITY_MARGIN = '100px';
 
 export interface ViewState {
@@ -114,6 +115,8 @@ export function createController(options: ControllerOptions): Controller {
 	let state: ViewState = initialViewState;
 	let connection: Connection | null = null;
 	let flushQueued = false;
+	/** Set when a shader input changed identity, so flush only serialises shaders when needed. */
+	let shadersDirty = false;
 
 	const effectiveUniforms = (): UniformRecord => ({ ...attributeUniforms, ...config.uniforms });
 
@@ -277,7 +280,10 @@ export function createController(options: ControllerOptions): Controller {
 		if (!conn || !sent || conn.scope.closed) return;
 		const { session } = conn;
 
-		if (sent.shaders !== shaderKey(config)) void rebuildShaders(conn, sent);
+		if (shadersDirty) {
+			shadersDirty = false;
+			if (sent.shaders !== shaderKey(config)) void rebuildShaders(conn, sent);
+		}
 
 		const changed = diffUniforms(sent.uniforms, effectiveUniforms());
 		if (!isEmpty(changed)) {
@@ -403,7 +409,18 @@ export function createController(options: ControllerOptions): Controller {
 			return config;
 		},
 		update(patch) {
-			config = { ...config, ...patch };
+			// `undefined` restores a key's default. Unchanged values are ignored entirely.
+			let next: OffscreenWebGLConfig | null = null;
+			for (const key in patch) {
+				const name = key as keyof OffscreenWebGLConfig;
+				const value = patch[name] ?? defaultConfig[name];
+				if (Object.is(value, config[name])) continue;
+				next ??= { ...config };
+				(next as unknown as Record<string, unknown>)[name] = value;
+				if (SHADER_KEYS.includes(name)) shadersDirty = true;
+			}
+			if (!next) return;
+			config = next;
 			scheduleFlush();
 		},
 		setAttributeUniforms(uniforms) {

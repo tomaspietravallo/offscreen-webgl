@@ -22,6 +22,8 @@ export interface OffscreenWebGLElement extends HTMLElement, OffscreenWebGLConfig
 	/** Runtime to render with (worker or main thread). Read when the element connects. Defaults to the shared runtime. */
 	runtime: Runtime | null;
 	readonly state: ViewState;
+	/** Sets several properties at once: one diff and one update instead of one per property. */
+	configure(patch: Partial<OffscreenWebGLConfig>): void;
 	addEventListener<K extends keyof OffscreenWebGLEventMap>(
 		type: K,
 		listener: (this: OffscreenWebGLElement, event: OffscreenWebGLEventMap[K]) => unknown,
@@ -94,6 +96,10 @@ export function createOffscreenWebGLElement(): OffscreenWebGLElementConstructor 
 
 		get state(): ViewState {
 			return this.controller.state;
+		}
+
+		configure(patch: Partial<OffscreenWebGLConfig>) {
+			this.controller.update(patch);
 		}
 
 		connectedCallback() {
@@ -174,7 +180,7 @@ export function createOffscreenWebGLElement(): OffscreenWebGLElementConstructor 
 				return this.controller.config[key];
 			},
 			set(this: OffscreenWebGLElementImpl, value: unknown) {
-				this.controller.update({ [key]: value ?? defaultConfig[key] });
+				this.controller.update({ [key]: value });
 			},
 		})
 	);

@@ -17,15 +17,15 @@ export interface FrameScheduler {
 
 export interface FrameClock {
 	now(): number;
-	/** Requests a callback with a timestamp, on the next frame or after `delay` ms. */
-	request(callback: (now: number) => void, delay: number): void;
+	/** Requests a callback with a timestamp, on the next frame or, without rAF, after `delay()` ms. */
+	request(callback: (now: number) => void, delay: () => number): void;
 }
 
 const defaultClock = (): FrameClock => ({
 	now: () => performance.now(),
 	request: (callback, delay) => {
 		if (typeof requestAnimationFrame === 'function') requestAnimationFrame(callback);
-		else setTimeout(() => callback(performance.now()), Math.max(0, delay));
+		else setTimeout(() => callback(performance.now()), Math.max(0, delay()));
 	},
 });
 
@@ -46,7 +46,8 @@ export function createFrameScheduler(clock: FrameClock = defaultClock()): FrameS
 	const requestFrame = () => {
 		if (pending || !tasks.size) return;
 		pending = true;
-		clock.request(tick, nextDelay(tasks, clock.now()));
+		// The delay is only computed by the timer fallback; rAF ignores it.
+		clock.request(tick, () => nextDelay(tasks, clock.now()));
 	};
 
 	const tick = (now: number) => {

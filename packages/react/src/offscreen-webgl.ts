@@ -42,12 +42,17 @@ const FILL: CSSProperties = { display: 'block', width: '100%', height: '100%' };
 
 const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
-const pick = <T>(record: Record<string, unknown>, prefix: string) =>
-	Object.fromEntries(Object.entries(record).filter(([key]) => key.startsWith(prefix))) as Record<string, T>;
-
-/** Copies vector values, so later mutation of a prop array is detected as a change. */
-const copyUniforms = (record: Record<string, number | number[]>): UniformRecord =>
-	Object.fromEntries(Object.entries(record).map(([name, value]) => [name, Array.isArray(value) ? [...value] : value])) as UniformRecord;
+/** Splits `u_*` uniforms (copied, so later mutation of a prop array is detected) and `f_*` functions. */
+function splitProps(rest: Record<string, unknown>) {
+	const uniforms: UniformRecord = {};
+	const functions: Record<string, RunOnWorkerContextFn> = {};
+	for (const key in rest) {
+		const value = rest[key];
+		if (key.startsWith('u_')) uniforms[key as keyof UniformRecord] = Array.isArray(value) ? [...value] : (value as number);
+		else if (key.startsWith('f_')) functions[key] = value as RunOnWorkerContextFn;
+	}
+	return { uniforms, functions };
+}
 
 export function OffscreenWebGL<
 	const V extends string = '',
@@ -103,8 +108,9 @@ export function OffscreenWebGL<
 
 	// Runs after every render; the element diffs values, so unchanged props never reach the renderer.
 	useIsomorphicLayoutEffect(() => {
-		Object.assign(ref.current!, {
-			runtime: runtime ?? null,
+		const element = ref.current!;
+		element.runtime = runtime ?? null;
+		element.configure({
 			vertexShader,
 			vertexShaderURL,
 			fragmentShader,
@@ -113,9 +119,8 @@ export function OffscreenWebGL<
 			disableResizeObserver,
 			pauseWhenHidden,
 			uniformStream,
-			uniforms: copyUniforms(pick<number | number[]>(rest, 'u_')),
-			functions: pick<RunOnWorkerContextFn>(rest, 'f_'),
-		} satisfies Partial<OffscreenWebGLElement>);
+			...splitProps(rest),
+		});
 	});
 
 	return createElement(DEFAULT_TAG_NAME, { ref, style: FILL }, createElement('canvas', { style: FILL }));

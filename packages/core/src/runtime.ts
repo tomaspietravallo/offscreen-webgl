@@ -81,7 +81,12 @@ function workerTransport(createWorker: () => Worker, { onReply, onFailure }: Tra
 		const worker = createWorker();
 		worker.onmessage = (event: MessageEvent<Reply>) => onReply(event.data);
 		worker.onerror = (event) => onFailure(new OffscreenWebGLError('worker', event.message || 'WebGL worker failed', event.error));
-		return { mode: 'worker' as const, transfersCanvas: true, post: (command, transfer = []) => worker.postMessage(command, transfer) };
+		return {
+			mode: 'worker' as const,
+			transfersCanvas: true,
+			// An empty transfer list is measurably slower than none.
+			post: (command, transfer) => (transfer?.length ? worker.postMessage(command, transfer) : worker.postMessage(command)),
+		};
 	}, OffscreenWebGLError.as('worker'));
 }
 

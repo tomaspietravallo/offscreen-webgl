@@ -40,12 +40,10 @@ const toArray = (value: ArrayLike<number>): number[] => Array.prototype.slice.ca
 
 function matchesShape(value: UniformStreamValue, length: number): boolean {
 	if (length === 0) return typeof value === 'number';
-	// Index explicitly: sparse arrays have holes that `every` would skip.
-	return (
-		isVector(value) &&
-		value.length === length &&
-		Array.from({ length }, (_, i) => value[i]).every((component) => typeof component === 'number')
-	);
+	if (!isVector(value) || value.length !== length) return false;
+	// Index explicitly: sparse arrays have holes that iteration helpers would skip.
+	for (let i = 0; i < length; i++) if (typeof value[i] !== 'number') return false;
+	return true;
 }
 
 function sameValue(a: number | number[] | undefined, b: UniformStreamValue): boolean {

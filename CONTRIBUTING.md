@@ -1,6 +1,6 @@
 # Contributing to React Offscreen WebGL
 
-If you want to contribute to this project, be sure to check the issues and the [project used to track them](https://github.com/users/tomaspietravallo/projects/4)
+If you want to contribute to this project, be sure to check the [issues](https://github.com/tomaspietravallo/offscreen-webgl/issues).
 
 > [!NOTE]
 > This project is porting / taking heavy inspiration from the shader setup used on tomaspietravallo.com
@@ -10,6 +10,36 @@ If you want to contribute to this project, be sure to check the issues and the [
 If you are using React Offscreen WebGL in your app and find an issue, [let me know!](https://github.com/tomaspietravallo/offscreen-webgl/issues). Please be sure to check your use case is not covered by an existing issue
 
 ## Code contributions
+
+### Architecture
+
+The repository is an npm workspace with one folder per published package:
+
+```
+packages/
+  core/                @offscreen-webgl/core
+    src/
+      index.ts         Public API
+      element/         <offscreen-webgl>: config, the controller holding all behaviour, the element shell, define()
+      renderer/        createRenderer (the `manager` given to f_* callbacks), the shared surface, WebGL helpers
+      worker/          createWorkerHost (handles protocol messages) and the worker entry
+      fx/              Result, Scope and pipe: the small Effect-inspired toolkit
+      runtime.ts       createRuntime: sessions over a worker or main-thread transport
+      ...              errors, uniforms, uniform streams, the frame scheduler, the protocol
+  react/               @offscreen-webgl/react
+    src/               OffscreenWebGL, a thin shim that sets element properties through a ref
+tests/                 Unit, browser, type and package tests for both packages
+scripts/               Release and build helpers
+```
+
+Each package has its own `package.json`, `tsconfig.json` (extending `tsconfig.base.json`), `vite.config.ts`, and `build` and `typecheck` scripts. From the root, `npm run build` and `npm run typecheck` cover every package; add `-w @offscreen-webgl/react` to run a script for one package.
+
+- The React shim imports the core only by package name (`@offscreen-webgl/core`). TypeScript, Vitest and the dev apps resolve that to `packages/core/src/index.ts`; the build keeps it external, so the React package never bundles its own copy of the core.
+- Behaviour belongs in the element controller. The React shim only forwards props and events.
+- The renderer host runs either in the worker or in-process on the main thread. Both transports use the same protocol, so a feature implemented once works in both modes.
+- Expected failures are returned as `Result` values carrying an `OffscreenWebGLError` with a `kind`. Throwing is reserved for programmer errors at public API boundaries.
+- Resources (listeners, observers, timers, sessions) are registered on a `Scope` when acquired, so teardown happens in one place.
+- Avoid module-level state. The only exception is `getDefaultRuntime()`, which memoises the shared runtime.
 
 ### Commit style
 
@@ -27,7 +57,7 @@ scope : publishing, types, webgpu, or other general labels coherent within this 
 Be sure to format the code before submitting changes in order to preserve the codebase style
 
 > [!TIP]
-> You can use `npm run lint` and `npm run format` to check and fix formatting issues automatically.
+> Run `npm run format` (Prettier). The pre-commit hook formats staged files.
 
 ### Tests
 
@@ -52,13 +82,7 @@ npm test
 
 ## Publishing
 
-The package is published as `@offscreen-webgl/react` (previously `react-offscreen-webgl`). Publishing uses [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) and does not require an npm token in GitHub Actions. Releases include a provenance attestation. In the npm package settings, configure a GitHub Actions trusted publisher with:
-
-- Owner: `tomaspietravallo`
-- Repository: `offscreen-webgl`
-- Workflow filename: `publish.yml`
-- Environment: leave empty
-- Allow `npm publish` for this trusted publisher
+Two packages are published from `packages/`: `@offscreen-webgl/core` and `@offscreen-webgl/react` (previously `react-offscreen-webgl`). semantic-release publishes both with the same version, core first, and pins the React package's dependency on the core to that exact version (`scripts/release-pin-core.mjs`). Publishing uses [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) and does not require an npm token in GitHub Actions. Releases include a provenance attestation.
 
 Pushes to `main` run the tests and semantic-release. `fix` and `hotfix` bump the patch version, `feat` bumps the minor version, and conventional breaking changes (such as `feat!:` or a `BREAKING CHANGE` footer) bump the major version. `ci`, `docs`, and `chore` commits are excluded. Include `[skip release]` in a work-in-progress commit message to prevent it from triggering a release. The highest eligible bump wins, and eligible commit summaries become the GitHub release notes.
 

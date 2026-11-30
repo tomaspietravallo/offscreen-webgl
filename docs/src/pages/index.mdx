@@ -15,8 +15,8 @@ import { siGithub } from 'simple-icons';
 # Shaders, off the main thread.
 
 <p className="lead">
-	Render WebGL fragment shaders in React with an OffscreenCanvas and a shared Web Worker. Keep your interface responsive while your
-	visuals do their thing.
+	Framework-agnostic WebGL fragment shader rendering with an OffscreenCanvas and a shared Web Worker. Keep your interface responsive while
+	your visuals do their thing.
 </p>
 
 <div className="hero-actions">
@@ -45,7 +45,7 @@ import { siGithub } from 'simple-icons';
 
 Each component creates a canvas in the DOM. Each canvas is transferred to a shared worker, which renders the shaders using one WebGL context on an `OffscreenCanvas` and presents frames to the component canvases without involving the main thread. Each component has its own shaders, uniforms, frame rate, and buffers.
 
-<div className="feature-grid"><div><span>01</span><h3>Off the main thread</h3><p>The render loop runs in a worker, leaving the main thread free for your interface.</p></div><div><span>02</span><h3>Made for React</h3><p>Use a component and pass shader uniforms as props.</p></div><div><span>03</span><h3>One shared context</h3><p>Multiple canvases share a WebGL context, with frame transfer and memory costs.</p></div></div>
+<div className="feature-grid"><div><span>01</span><h3>Off the main thread</h3><p>The render loop runs in a worker, leaving the main thread free for your interface.</p></div><div><span>02</span><h3>Framework agnostic</h3><p>Use the custom element anywhere, or the optional React wrapper with uniforms as props.</p></div><div><span>03</span><h3>One shared context</h3><p>Multiple canvases share a WebGL context, with frame transfer and memory costs.</p></div></div>
 </section>
 
 <section id="installation">
@@ -53,10 +53,11 @@ Each component creates a canvas in the DOM. Each canvas is transferred to a shar
 
 ## Installation
 
-Install the package in a React project. React 17 or later is required.
+Install the package. It has no dependencies and works with any framework.
 
 ```bash
-npm install @offscreen-webgl/react
+npm install @offscreen-webgl/react  # React component
+npm install @offscreen-webgl/core   # custom element only, no framework
 ```
 
 The package is alpha software and its API may change. The browser must support Web Workers, OffscreenCanvas, and WebGL.
@@ -92,7 +93,7 @@ export default function App() {
 }
 ```
 
-You can also load a shader with `fragmentShaderURL`. URL paths beginning with `/` resolve from the site origin, so include your base path when deploying under a subdirectory. Shader and URL props are read during initialization; remount the component to replace them.
+You can also load a shader with `fragmentShaderURL`. URL paths beginning with `/` resolve from the site origin, so include your base path when deploying under a subdirectory. Changing a shader or URL prop rebuilds the pipeline in place.
 
 </section>
 
@@ -115,6 +116,7 @@ You can also load a shader with `fragmentShaderURL`. URL paths beginning with `/
 | `pauseWhenHidden`       | `boolean`                              | Default `true`; pauses rendering while the canvas cannot be seen.          |
 | `onError`               | `(error: OffscreenWebGLError) => void` | Called with each failure; see [Errors](#errors).                           |
 | `onReady`               | `() => void`                           | Called when the first frame is painted and after a WebGL context restore.  |
+| `runtime`               | `Runtime`                              | Render with `createRuntime({ mode })`; defaults to the shared runtime.     |
 | `u_<name>`              | `number \| number[]`                   | Float or float vector uniform.                                             |
 | `f_<name>`              | function                               | Run a callback in the worker; names containing `each` run every frame.     |
 
@@ -260,9 +262,9 @@ function report(error: OffscreenWebGLError) {
 <OffscreenWebGL fragmentShader={shader} onError={report} />;
 ```
 
-`kind` says where the error came from: `compile`, `link`, `fetch`, `callback`, `context-lost`, `worker` or `unsupported`. Compile and link errors include the browser's shader info log unchanged in the message, prefixed with the stage and, for multi-pass shaders, the zero-based group and pass. When the failure started as a thrown error, such as a failed `fetch` or an `f_` callback that throws, that original error is kept as `cause`.
+`kind` says where the error came from: `compile`, `link`, `fetch`, `callback`, `context-lost`, `worker`, `unsupported`, `invalid-input`, `invalid-state` or `cleanup`. Compile and link errors include the browser's shader info log unchanged in the message, prefixed with the stage and, for multi-pass shaders, the zero-based group and pass. When the failure started as a thrown error, such as a failed `fetch` or an `f_` callback that throws, that original error is kept as `cause`.
 
-Compile, link, fetch and unsupported errors during setup stop the component from rendering; `data-ready` stays `false` and `onReady` is not called. A callback that throws on every frame is reported once until it throws a different error or is replaced; the other callbacks keep running.
+Compile, link, fetch and unsupported errors during setup stop the component from rendering; `data-ready` stays `false` and `onReady` is not called until a corrected shader is passed. A callback that throws on every frame is reported once until it throws a different error or is replaced; the other callbacks keep running.
 
 </section>
 
@@ -271,12 +273,12 @@ Compile, link, fetch and unsupported errors during setup stop the component from
 
 ## Limitations
 
-- The component is browser-only. In an SSR framework, load it on the client (for example, a dynamic import with SSR disabled).
+- The component renders an empty `<offscreen-webgl>` on the server and starts rendering on the client after hydration.
 - Worker callbacks share WebGL state; restore state you change so other components are unaffected. Rendering sets its own viewport and scissor box and restores the scissor state afterwards.
 - After a WebGL context restore, GL objects that worker callbacks created themselves are invalid and must be recreated.
 - The transferred canvas output is released when the canvas element is garbage collected.
 - Media and camera textures are not yet supported.
-- The worker ships inside the package and starts from a `blob:` URL. With a Content Security Policy, allow `worker-src blob:`.
+- The worker ships inside the package and starts from a `blob:` URL. With a Content Security Policy, allow `worker-src blob:` or pass `runtime={createRuntime({ mode: 'main-thread' })}`. Without Web Worker or OffscreenCanvas support, rendering falls back to the main thread automatically.
 - The library requires the browser features listed below. The example needs WebGL enabled to render.
 
 <BrowserCompatibility />

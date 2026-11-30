@@ -52,7 +52,7 @@ npm test
 
 ## Publishing
 
-Publishing uses [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) and does not require an npm token in GitHub Actions. In the npm package settings, configure a GitHub Actions trusted publisher with:
+The package is published as `@offscreen-webgl/react` (previously `react-offscreen-webgl`). Publishing uses [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) and does not require an npm token in GitHub Actions. Releases include a provenance attestation. In the npm package settings, configure a GitHub Actions trusted publisher with:
 
 - Owner: `tomaspietravallo`
 - Repository: `react-offscreen-webgl`

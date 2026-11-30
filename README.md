@@ -1,7 +1,7 @@
-# react-offscreen-webgl
+# @offscreen-webgl/react
 
-[![npm version](https://img.shields.io/npm/v/react-offscreen-webgl?color=blue&label=npm)](https://www.npmjs.com/package/react-offscreen-webgl)
-[![npm downloads](https://img.shields.io/npm/dm/react-offscreen-webgl)](https://www.npmjs.com/package/react-offscreen-webgl)
+[![npm version](https://img.shields.io/npm/v/@offscreen-webgl/react?color=blue&label=npm)](https://www.npmjs.com/package/@offscreen-webgl/react)
+[![npm downloads](https://img.shields.io/npm/dm/@offscreen-webgl/react)](https://www.npmjs.com/package/@offscreen-webgl/react)
 [![React 17+](https://img.shields.io/badge/react-17%2B-61dafb?logo=react)](https://react.dev/)
 [![MIT license](https://img.shields.io/badge/license-MIT-green)](./LICENSE)
 
@@ -21,8 +21,10 @@ Render WebGL fragment shaders in React with an OffscreenCanvas and a shared Web 
 ## Installation
 
 ```sh
-npm install react-offscreen-webgl
+npm install @offscreen-webgl/react
 ```
+
+This package was previously published as `react-offscreen-webgl`.
 
 React 17 or later is required.
 
@@ -31,7 +33,7 @@ React 17 or later is required.
 Give the component a sized parent and a GLSL fragment shader. The canvas fills its parent.
 
 ```tsx
-import { OffscreenWebGL } from 'react-offscreen-webgl';
+import { OffscreenWebGL } from '@offscreen-webgl/react';
 
 const shader = `
   precision highp float;

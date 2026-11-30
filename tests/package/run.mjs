@@ -12,7 +12,7 @@ import { build, createServer, preview } from 'vite';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const fixture = resolve(root, 'tests/package/fixture');
-const installed = resolve(fixture, 'node_modules/react-offscreen-webgl');
+const installed = resolve(fixture, 'node_modules/@offscreen-webgl/react');
 const cacheDir = resolve(fixture, 'node_modules/.vite');
 const expected = [
 	[255, 0, 0, 255],
@@ -25,10 +25,10 @@ const cases = {
 		await dev.listen();
 		try {
 			await checkPage('vite dev', dev.resolvedUrls.local[0]);
-			const optimized = dev.environments.client.depsOptimizer.metadata.optimized['react-offscreen-webgl'];
+			const optimized = dev.environments.client.depsOptimizer.metadata.optimized['@offscreen-webgl/react'];
 			assert.match(
 				optimized?.src ?? '',
-				/node_modules\/react-offscreen-webgl\/dist\/index\.es\.js$/,
+				/node_modules\/@offscreen-webgl\/react\/dist\/index\.es\.js$/,
 				'Vite must bundle the ES module entry'
 			);
 		} finally {
@@ -44,7 +44,7 @@ const cases = {
 		}
 	},
 	'client-cjs': async () => {
-		const script = await bundle('src/client.cjs', 'iife', /node_modules\/react-offscreen-webgl\/dist\/index\.cjs$/);
+		const script = await bundle('src/client.cjs', 'iife', /node_modules\/@offscreen-webgl\/react\/dist\/index\.cjs$/);
 		await serve(
 			() => '',
 			script,
@@ -54,14 +54,14 @@ const cases = {
 	},
 	'ssr-esm': async () => {
 		const server = await import(pathToFileURL(resolve(fixture, 'src/server.js')).href);
-		assert.match(server.entry, /node_modules\/react-offscreen-webgl\/dist\/index\.es\.js$/, 'Node must import the ES module entry');
-		const script = await bundle('src/hydrate.js', 'esm', /node_modules\/react-offscreen-webgl\/dist\/index\.es\.js$/);
+		assert.match(server.entry, /node_modules\/@offscreen-webgl\/react\/dist\/index\.es\.js$/, 'Node must import the ES module entry');
+		const script = await bundle('src/hydrate.js', 'esm', /node_modules\/@offscreen-webgl\/react\/dist\/index\.es\.js$/);
 		await serve(server.render, script, 'module', (url) => checkPage('server render + hydration', url));
 	},
 	'ssr-cjs': async () => {
 		const server = createRequire(import.meta.url)(resolve(fixture, 'src/server.cjs'));
-		assert.match(server.entry, /node_modules\/react-offscreen-webgl\/dist\/index\.cjs$/, 'Node must require the CommonJS entry');
-		const script = await bundle('src/hydrate.cjs', 'iife', /node_modules\/react-offscreen-webgl\/dist\/index\.cjs$/);
+		assert.match(server.entry, /node_modules\/@offscreen-webgl\/react\/dist\/index\.cjs$/, 'Node must require the CommonJS entry');
+		const script = await bundle('src/hydrate.cjs', 'iife', /node_modules\/@offscreen-webgl\/react\/dist\/index\.cjs$/);
 		await serve(server.render, script, 'script', (url) => checkPage('server render + hydration', url));
 	},
 };
@@ -84,7 +84,7 @@ try {
 }
 
 async function install() {
-	const packDir = await mkdtemp(join(tmpdir(), 'react-offscreen-webgl-pack-'));
+	const packDir = await mkdtemp(join(tmpdir(), 'offscreen-webgl-pack-'));
 	try {
 		execFileSync('npm', ['pack', '--ignore-scripts', '--pack-destination', packDir], { cwd: root, stdio: 'ignore' });
 		const [filename] = (await readdir(packDir)).filter((name) => name.endsWith('.tgz'));

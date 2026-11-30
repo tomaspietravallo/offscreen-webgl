@@ -1,5 +1,5 @@
 {
-	"name": "react-offscreen-webgl",
+	"name": "@offscreen-webgl/react",
 	"version": "0.3.0",
 	"description": "Render WebGL shaders in React using OffscreenCanvas and a Web Worker",
 	"homepage": "https://tomaspietravallo.github.io/react-offscreen-webgl/",
@@ -78,5 +78,8 @@
 		"*.{js,jsx,ts,tsx,json,css,md}": [
 			"prettier --write"
 		]
+	},
+	"publishConfig": {
+		"access": "public"
 	}
 }

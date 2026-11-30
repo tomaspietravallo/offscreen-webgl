@@ -56,7 +56,7 @@ Each component creates a canvas in the DOM. Each canvas is transferred to a shar
 Install the package in a React project. React 17 or later is required.
 
 ```bash
-npm install react-offscreen-webgl
+npm install @offscreen-webgl/react
 ```
 
 The package is alpha software and its API may change. The browser must support Web Workers, OffscreenCanvas, and WebGL.
@@ -71,7 +71,7 @@ The package is alpha software and its API may change. The browser must support W
 Give the component a sized parent and a GLSL fragment shader. The canvas fills its parent.
 
 ```tsx
-import { OffscreenWebGL } from 'react-offscreen-webgl';
+import { OffscreenWebGL } from '@offscreen-webgl/react';
 
 const shader = `
   precision highp float;
@@ -161,7 +161,7 @@ Create a stable stream for values that change frequently. Its initial values def
 
 ```tsx
 import { useState } from 'react';
-import { createUniformStream, OffscreenWebGL } from 'react-offscreen-webgl';
+import { createUniformStream, OffscreenWebGL } from '@offscreen-webgl/react';
 
 const mouseShader = `
   precision highp float;
@@ -251,7 +251,7 @@ Pass nested arrays to `fragmentShader` or `fragmentShaderURL` to configure shade
 Pass `onError` to receive failures as `OffscreenWebGLError` instances. The canvas also gets `data-error="true"`. Without `onError`, each distinct error is logged to the console once outside production builds.
 
 ```tsx
-import { OffscreenWebGL, type OffscreenWebGLError } from 'react-offscreen-webgl';
+import { OffscreenWebGL, type OffscreenWebGLError } from '@offscreen-webgl/react';
 
 function report(error: OffscreenWebGLError) {
 	console.error(error.kind, error.message, error.cause);
@@ -292,6 +292,6 @@ Releases follow [Semantic Versioning](https://semver.org/). The npm `latest` tag
 
 <ReleaseVersions />
 
-Browse the [npm version history](https://www.npmjs.com/package/react-offscreen-webgl?activeTab=versions) and [GitHub releases](https://github.com/tomaspietravallo/react-offscreen-webgl/releases) for more details.
+Browse the [npm version history](https://www.npmjs.com/package/@offscreen-webgl/react?activeTab=versions) and [GitHub releases](https://github.com/tomaspietravallo/react-offscreen-webgl/releases) for more details.
 
 </section>

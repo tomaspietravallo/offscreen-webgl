@@ -1,4 +1,6 @@
 /** Types inferred from the supported subset of GLSL ES uniform declarations. */
+// `{}` is the empty map that the type-level parser accumulates into with `Merge`; it is intentional here.
+/* eslint-disable @typescript-eslint/no-empty-object-type */
 export type UniformValue = number | readonly number[];
 type DynamicUniforms = { [name: `u_${string}`]: UniformValue | undefined };
 type UnknownSource = { readonly __unknownShader: unique symbol };

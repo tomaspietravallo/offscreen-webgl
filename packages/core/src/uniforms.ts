@@ -23,9 +23,7 @@ export function uniformValuesEqual(
 
 /** The entries of `next` whose values differ from `previous`. */
 export const diffUniforms = (previous: Readonly<UniformRecord>, next: Readonly<UniformRecord>): UniformRecord =>
-	Object.fromEntries(
-		Object.entries(next).filter(([name, value]) => !uniformValuesEqual(previous[name as WebGLUniformName], value))
-	) as UniformRecord;
+	Object.fromEntries(Object.entries(next).filter(([name, value]) => !uniformValuesEqual(previous[name as WebGLUniformName], value)));
 
 export const isEmpty = (record: object): boolean => Object.keys(record).length === 0;
 

@@ -34,7 +34,7 @@ export function defineOffscreenWebGL(tagName: string = DEFAULT_TAG_NAME): Result
 	}
 	return tryCatch(() => {
 		const constructor = createOffscreenWebGLElement();
-		customElements.define(tagName, constructor as unknown as CustomElementConstructor);
+		customElements.define(tagName, constructor);
 		installStyles(tagName);
 		return constructor;
 	}, OffscreenWebGLError.as('invalid-input'));

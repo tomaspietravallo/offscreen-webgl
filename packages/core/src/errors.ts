@@ -39,6 +39,16 @@ export interface ShaderDetails {
 	url?: string;
 }
 
+/** A cloneable description of a non-Error cause. */
+const describe = (value: unknown): string => {
+	if (typeof value === 'string') return value;
+	try {
+		return JSON.stringify(value) ?? typeof value;
+	} catch {
+		return Object.prototype.toString.call(value);
+	}
+};
+
 const isSerialized = (value: unknown): value is SerializedOffscreenWebGLError =>
 	!!value && typeof value === 'object' && !(value instanceof Error) && 'kind' in value && 'message' in value;
 
@@ -53,7 +63,7 @@ export class OffscreenWebGLError extends Error {
 	}
 
 	public toJSON(): SerializedOffscreenWebGLError {
-		const cause = this.cause === undefined || this.cause instanceof Error ? this.cause : String(this.cause);
+		const cause = this.cause === undefined || this.cause instanceof Error ? this.cause : describe(this.cause);
 		return cause === undefined ? { kind: this.kind, message: this.message } : { kind: this.kind, message: this.message, cause };
 	}
 

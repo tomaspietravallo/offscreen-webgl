@@ -75,7 +75,7 @@ export function setFloatUniform(gl: GL, location: WebGLUniformLocation, value: n
 /** Runs `draw` with the scissor test restricted to the given size, then restores the previous state. */
 export function withScissor<A>(gl: GL, width: number, height: number, draw: () => A): A {
 	const enabled = gl.isEnabled(gl.SCISSOR_TEST);
-	const box: Int32Array = gl.getParameter(gl.SCISSOR_BOX);
+	const box = gl.getParameter(gl.SCISSOR_BOX) as Int32Array;
 	gl.enable(gl.SCISSOR_TEST);
 	gl.scissor(0, 0, width, height);
 	try {

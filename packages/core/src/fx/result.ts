@@ -61,13 +61,15 @@ export const getOrElse =
 /** Escapes back into exception land, for the few boundaries that require throwing. */
 export const getOrThrow = <A, E>(result: Result<A, E>): A => {
 	if (isOk(result)) return result.value;
+	// Deliberate: E is whatever the Result carries, usually an Error subclass.
+	// eslint-disable-next-line @typescript-eslint/only-throw-error
 	throw result.error;
 };
 
 /** Collects every success, or returns the first failure. */
 export const all = <A, E>(results: readonly Result<A, E>[]): Result<A[], E> => {
 	const failure = results.find(isErr);
-	return failure ? (failure as Err<E>) : ok(results.map((result) => (result as Ok<A>).value));
+	return failure ?? ok(results.map((result) => (result as Ok<A>).value));
 };
 
 /** Runs `f` and captures anything it throws as a typed failure. */

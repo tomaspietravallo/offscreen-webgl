@@ -35,7 +35,7 @@ export interface OffscreenWebGLProps<V, F, VURL, FURL> {
 	/** Render with a specific runtime, e.g. `createRuntime({ mode: 'main-thread' })`. Read on mount. */
 	runtime?: Runtime;
 
-	[key: RunOnWorkerContextFnName]: RunOnWorkerContextFn<any>;
+	[key: RunOnWorkerContextFnName]: RunOnWorkerContextFn;
 }
 
 const FILL: CSSProperties = { display: 'block', width: '100%', height: '100%' };
@@ -48,7 +48,8 @@ function splitProps(rest: Record<string, unknown>) {
 	const functions: Record<string, RunOnWorkerContextFn> = {};
 	for (const key in rest) {
 		const value = rest[key];
-		if (key.startsWith('u_')) uniforms[key as keyof UniformRecord] = Array.isArray(value) ? [...value] : (value as number);
+		if (key.startsWith('u_'))
+			uniforms[key as keyof UniformRecord] = Array.isArray(value) ? Array.from(value as number[]) : (value as number);
 		else if (key.startsWith('f_')) functions[key] = value as RunOnWorkerContextFn;
 	}
 	return { uniforms, functions };
@@ -77,7 +78,10 @@ export function OffscreenWebGL<
 
 	const ref = useRef<OffscreenWebGLElement>(null);
 	const callbacks = useRef({ onError, onReady });
-	callbacks.current = { onError, onReady };
+	// Keep the latest callbacks for the element's event listeners without re-subscribing.
+	useIsomorphicLayoutEffect(() => {
+		callbacks.current = { onError, onReady };
+	});
 
 	// Start the worker during the first render rather than after commit.
 	useState(() => {
@@ -123,5 +127,7 @@ export function OffscreenWebGL<
 		});
 	});
 
+	// Passing the ref object is what JSX compiles to; the rule only misreads the createElement form.
+	// eslint-disable-next-line react-hooks/refs
 	return createElement(DEFAULT_TAG_NAME, { ref, style: FILL }, createElement('canvas', { style: FILL }));
 }

@@ -32,7 +32,7 @@ tests/                 Unit, browser, type and package tests for both packages
 scripts/               Release and build helpers
 ```
 
-Each package has its own `package.json`, `tsconfig.json` (extending `tsconfig.base.json`), `vite.config.ts`, and `build` and `typecheck` scripts. From the root, `npm run build` and `npm run typecheck` cover every package; add `-w @offscreen-webgl/react` to run a script for one package.
+Each package has its own `package.json`, `tsconfig.json` (extending `tsconfig.base.json`), `vite.config.ts`, and `build`, `typecheck` and `lint` scripts. From the root, `npm run build`, `npm run typecheck` and `npm run lint` cover every package; add `-w @offscreen-webgl/react` to run a script for one package.
 
 - The React shim imports the core only by package name (`@offscreen-webgl/core`). TypeScript, Vitest and the dev apps resolve that to `packages/core/src/index.ts`; the build keeps it external, so the React package never bundles its own copy of the core.
 - Behaviour belongs in the element controller. The React shim only forwards props and events.
@@ -57,7 +57,7 @@ scope : publishing, types, webgpu, or other general labels coherent within this 
 Be sure to format the code before submitting changes in order to preserve the codebase style
 
 > [!TIP]
-> Run `npm run format` (Prettier). The pre-commit hook formats staged files.
+> Run `npm run lint` (ESLint) and `npm run format` (Prettier). The pre-commit hook runs both on staged files.
 
 ### Tests
 

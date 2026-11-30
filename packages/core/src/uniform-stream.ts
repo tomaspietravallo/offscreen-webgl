@@ -36,7 +36,7 @@ export interface UniformStream<T extends UniformValues = UniformValues> {
 const isVector = (value: UniformStreamValue): value is ArrayLike<number> =>
 	Array.isArray(value) || (ArrayBuffer.isView(value) && !(value instanceof DataView));
 
-const toArray = (value: ArrayLike<number>): number[] => Array.prototype.slice.call(value);
+const toArray = (value: ArrayLike<number>): number[] => Array.from(value);
 
 function matchesShape(value: UniformStreamValue, length: number): boolean {
 	if (length === 0) return typeof value === 'number';
@@ -77,7 +77,7 @@ function allocateShared(layout: Layout, words: number): { words: Int32Array; mem
 }
 
 const snapshotOf = (values: Snapshot): Snapshot =>
-	Object.fromEntries(Object.entries(values).map(([name, value]) => [name, Array.isArray(value) ? [...value] : value])) as Snapshot;
+	Object.fromEntries(Object.entries(values).map(([name, value]) => [name, Array.isArray(value) ? [...value] : value]));
 
 /**
  * Creates a stream of uniform values. The initial values fix the set of uniforms and their shapes.

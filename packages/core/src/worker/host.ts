@@ -33,7 +33,9 @@ function present(output: Output, source: SurfaceCanvas, width: number, height: n
 	output.drawImage(source, 0, source.height - height, width, height, 0, 0, width, height);
 }
 
+// Running serialised user callbacks is the point of the `f_*` API.
 const compileCallback = (source: string): RunOnWorkerContextFn =>
+	// eslint-disable-next-line @typescript-eslint/no-implied-eval
 	new Function('manager', 'frame', 'timeElapsed', `return (${source})(manager, frame, timeElapsed);`) as RunOnWorkerContextFn;
 
 export function createWorkerHost({ post, createCanvas = () => new OffscreenCanvas(1, 1) }: WorkerHostOptions): WorkerHost {
@@ -118,7 +120,8 @@ export function createWorkerHost({ post, createCanvas = () => new OffscreenCanva
 		if (!isRemoteMethod(command.method)) {
 			return err(new OffscreenWebGLError('invalid-input', `Method ${String(command.method)} not found`));
 		}
-		const method = renderer[command.method] as (...args: unknown[]) => unknown;
+		// Renderer methods are closures over the renderer's state, so calling them unbound is safe.
+		const method = Reflect.get(renderer, command.method) as (...args: unknown[]) => unknown;
 		const result = await Promise.resolve()
 			.then(() => method(...command.args))
 			.then(ok, (cause: unknown) => err(OffscreenWebGLError.from(cause)));

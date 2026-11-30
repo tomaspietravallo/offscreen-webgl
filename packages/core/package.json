@@ -29,7 +29,8 @@
 	],
 	"scripts": {
 		"build": "vite build && node ../../scripts/copy-license.mjs",
-		"typecheck": "tsc -p ."
+		"typecheck": "tsc -p .",
+		"lint": "eslint ."
 	},
 	"keywords": [
 		"webgl",

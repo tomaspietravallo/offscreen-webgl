@@ -26,7 +26,7 @@ import {
 
 export type { WebGLUniformName } from '../uniforms';
 export type RunOnWorkerContextFnName = `f_${string}`;
-export type RunOnWorkerContextFn<T = any> = (manager: WebGLManager, frame: number, timeElapsed: number) => T;
+export type RunOnWorkerContextFn<T = unknown> = (manager: WebGLManager, frame: number, timeElapsed: number) => T;
 
 type Outcome = Result<void, OffscreenWebGLError>;
 
@@ -55,7 +55,7 @@ export interface WebGLManager {
 	getGLContext(): GL;
 	/** The program of the final pass. Throws if no program is linked. */
 	getProgram(): WebGLProgram;
-	runOnContext(key: string, fn: RunOnWorkerContextFn, onEachFrame?: boolean): any;
+	runOnContext(key: string, fn: RunOnWorkerContextFn, onEachFrame?: boolean): unknown;
 }
 
 /** Methods that may be invoked by name through the worker protocol. */
@@ -97,6 +97,9 @@ export interface RendererOptions {
 }
 
 // ── Pure helpers ─────────────────────────────────────────────────────────────
+
+const isPromiseLike = (value: unknown): value is PromiseLike<unknown> =>
+	!!value && typeof (value as PromiseLike<unknown>).then === 'function';
 
 const isMultipass = (groups: readonly (readonly unknown[])[]) => groups.length > 1 || groups.some((group) => group.length > 1);
 
@@ -387,7 +390,7 @@ export function createRenderer(surface: Surface, options: RendererOptions = {}):
 		const report = (cause: unknown) => reportOnce(`callback:${key}`, new OffscreenWebGLError('callback', `${key} threw`, cause));
 		try {
 			const result = fn(manager, clock.frame, clock.timeElapsed);
-			if (result && typeof result.then === 'function') result.then(undefined, report);
+			if (isPromiseLike(result)) result.then(undefined, report);
 		} catch (cause) {
 			report(cause);
 		}

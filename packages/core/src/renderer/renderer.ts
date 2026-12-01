@@ -84,6 +84,14 @@ export const REMOTE_METHODS = [
 
 export type RemoteMethod = (typeof REMOTE_METHODS)[number];
 
+/** The engine's handle on a renderer: the manager plus the clock control that offline capture needs. */
+export interface Renderer extends WebGLManager {
+	/** Takes the clock off the live frame loop (true), then resumes it where it left off (false). */
+	hold(held: boolean): void;
+	/** Runs the `f_each*` callbacks at a fixed clock, awaiting them, then paints. */
+	renderFrame(frame: number, timeElapsed: number): Promise<Outcome>;
+}
+
 export const isRemoteMethod = (name: string): name is RemoteMethod => (REMOTE_METHODS as readonly string[]).includes(name);
 
 export const DEFAULT_FRAME_RATE = 30;
@@ -205,7 +213,7 @@ interface Clock {
 	task: FrameTask | null;
 }
 
-export function createRenderer(surface: Surface, options: RendererOptions = {}): WebGLManager {
+export function createRenderer(surface: Surface, options: RendererOptions = {}): Renderer {
 	const scheduler = options.scheduler ?? createFrameScheduler();
 	const fetcher = options.fetch ?? ((url: string) => fetch(url));
 	const gl = surface.gl;
@@ -218,6 +226,7 @@ export function createRenderer(surface: Surface, options: RendererOptions = {}):
 	const uniforms = { values: {} as UniformRecord, versions: new Map<WebGLUniformName, number>(), version: 0 };
 	const stats = { paints: 0, paintMs: 0, maxPaintMs: 0 };
 	const clock: Clock = { frame: 0, timeElapsed: 0, startTime: null, pausedAt: null, frameInterval: null, task: null };
+	let held: { frame: number; timeElapsed: number; at: number; running: boolean } | null = null;
 	const frameCallbacks = new Map<string, RunOnWorkerContextFn>();
 	const reported = new Map<string, string>();
 	let readStream: (() => UniformRecord | null) | null = null;
@@ -595,5 +604,37 @@ export function createRenderer(surface: Surface, options: RendererOptions = {}):
 		},
 	};
 
-	return Object.freeze(manager);
+	Object.freeze(manager);
+
+	return Object.freeze({
+		...manager,
+
+		hold(hold: boolean) {
+			if (hold === !!held) return;
+			if (hold) {
+				held = { frame: clock.frame, timeElapsed: clock.timeElapsed, at: performance.now(), running: !!clock.task };
+				return stopFrameTask();
+			}
+			const { frame, timeElapsed, at, running } = held!;
+			held = null;
+			clock.frame = frame;
+			clock.timeElapsed = timeElapsed;
+			if (clock.startTime !== null) clock.startTime += performance.now() - at;
+			if (running && !destroyed && clock.frameInterval !== null) startFrameTask();
+		},
+
+		async renderFrame(frame: number, timeElapsed: number) {
+			if (isLost()) return err(new OffscreenWebGLError('context-lost', 'The WebGL context was lost'));
+			clock.frame = frame;
+			clock.timeElapsed = timeElapsed;
+			for (const [key, fn] of Array.from(frameCallbacks)) {
+				try {
+					await fn(manager, frame, timeElapsed);
+				} catch (cause) {
+					return err(new OffscreenWebGLError('callback', `${key} threw`, cause));
+				}
+			}
+			return paintCanvas();
+		},
+	});
 }

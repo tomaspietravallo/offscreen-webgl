@@ -6,7 +6,9 @@
 import type { Backend, Notify } from './backends/backend';
 import { mainThreadBackend } from './backends/main-thread';
 import { workerBackend } from './backends/worker';
-import type { EngineEvent, EngineInit } from './engine';
+import type { RecordHooks } from './capture/capture';
+import type { RecordSettings, SnapshotOptions } from './capture/options';
+import type { EngineEvent, EngineInit, LoadCapture } from './engine';
 import { OffscreenWebGLError } from './errors';
 import { createFrameScheduler, type FrameScheduler } from './frame-scheduler';
 import { isRemoteMethod, type RemoteMethod, type RunOnWorkerContextFn, type WebGLManager } from './renderer/renderer';
@@ -24,6 +26,10 @@ export type SessionMethods = {
 export interface Session extends SessionMethods {
 	readonly id: string;
 	runOnContext<T>(key: string, fn: RunOnWorkerContextFn<T>, onEachFrame?: boolean): Promise<Result<Awaited<T>, OffscreenWebGLError>>;
+	/** @internal Validated capture calls, made by `@offscreen-webgl/core/capture`. */
+	snapshot(options: SnapshotOptions, load: LoadCapture): Promise<Result<Blob, OffscreenWebGLError>>;
+	/** @internal */
+	record(settings: RecordSettings, hooks: RecordHooks, load: LoadCapture): Promise<Result<Blob, OffscreenWebGLError>>;
 	/** Frame-loop errors and context loss/restoration. Errors nobody listens to are logged. */
 	subscribe(listener: (event: SessionEvent) => void): () => void;
 }
@@ -132,6 +138,10 @@ export function createRuntime({ mode = 'auto', createWorker }: RuntimeOptions = 
 			id: proxyId,
 			runOnContext: (key: string, fn: RunOnWorkerContextFn, onEachFrame = false) =>
 				alive ? send((via) => via.run(proxyId, key, fn.toString(), onEachFrame)) : destroyed(),
+			snapshot: (options: SnapshotOptions, load: LoadCapture) =>
+				alive ? send((via) => via.snapshot(proxyId, options, load)) : destroyed(),
+			record: (settings: RecordSettings, hooks: RecordHooks, load: LoadCapture) =>
+				alive ? send((via) => via.record(proxyId, settings, hooks, load)) : destroyed(),
 			subscribe: (listener: (event: SessionEvent) => void) => (listeners.add(listener), () => void listeners.delete(listener)),
 			destroy: () => {
 				if (!alive) return Promise.resolve(unit);

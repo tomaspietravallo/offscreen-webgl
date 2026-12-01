@@ -32,13 +32,15 @@ export default defineConfig({
 	base: './',
 	build: {
 		lib: {
-			entry: './src/index.ts',
-			fileName: (format) => (format === 'cjs' ? 'index.cjs' : 'index.es.js'),
+			entry: { index: './src/index.ts', capture: './src/capture/index.ts' },
+			fileName: (format, name) => `${name}${format === 'cjs' ? '.cjs' : '.es.js'}`,
 			formats: ['cjs', 'es'],
 		},
 		sourcemap: true,
 		emptyOutDir: true,
 	},
+	// Makes the worker load the standalone worker-capture.js (see vite.worker-capture.config.ts).
+	define: { 'import.meta.env.OFFSCREEN_WEBGL_LIBRARY': 'true' },
 	worker: { format: 'es', rollupOptions: { output: { entryFileNames: 'worker.js' } } },
 	plugins: [dts({ entryRoot: 'src' }), portableWorkerURL()],
 });

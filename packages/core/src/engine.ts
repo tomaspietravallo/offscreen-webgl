@@ -3,11 +3,13 @@
  * painted frames into the session's canvas, and handles context loss. Main-thread sessions call it
  * directly; in worker mode the worker host feeds it messages.
  */
+import type { Capture, CaptureAccess, CaptureModule, RecordHooks } from './capture/capture';
+import type { RecordSettings, SnapshotOptions } from './capture/options';
 import { OffscreenWebGLError } from './errors';
 import { createFrameScheduler } from './frame-scheduler';
-import { createRenderer, isRemoteMethod, type RunOnWorkerContextFn, type WebGLManager } from './renderer/renderer';
+import { createRenderer, isRemoteMethod, type Renderer, type RunOnWorkerContextFn } from './renderer/renderer';
 import { createSurface, type SurfaceCanvas } from './renderer/surface';
-import { err, isErr, isResult, ok, type Result } from './fx/result';
+import { err, fromPromise, isErr, isResult, ok, unit, type Result } from './fx/result';
 
 export type EngineEvent = { type: 'error'; error: OffscreenWebGLError } | { type: 'context-restored' };
 
@@ -20,12 +22,17 @@ export interface EngineInit {
 }
 
 type Outcome = Promise<Result<unknown, OffscreenWebGLError>>;
+type Captured = Promise<Result<Blob, OffscreenWebGLError>>;
+/** Loads the capture module. Each side passes its own, so only apps that capture ever load it. */
+export type LoadCapture = () => Promise<CaptureModule>;
 
 export interface Engine {
 	init(init: EngineInit): void;
 	call(proxyId: string, method: string, args: readonly unknown[]): Outcome;
 	run(proxyId: string, key: string, source: string, onEachFrame: boolean): Outcome;
 	release(canvasId: string): void;
+	snapshot(proxyId: string, options: SnapshotOptions, load: LoadCapture): Captured;
+	record(proxyId: string, settings: RecordSettings, hooks: RecordHooks, load: LoadCapture): Captured;
 }
 
 type Output = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
@@ -56,11 +63,14 @@ export function createEngine({
 	createCanvas?: () => SurfaceCanvas;
 }): Engine {
 	const scheduler = createFrameScheduler();
-	const renderers = new Map<string, WebGLManager>();
+	const renderers = new Map<string, Renderer>();
 	const failures = new Map<string, OffscreenWebGLError>();
 	const queues = new Map<string, Promise<unknown>>();
 	const outputs = new Map<string, Output>();
 	const owners = new Map<string, string>();
+	/** Realtime recordings, called with the output canvas after each present. */
+	const taps = new Map<string, (output: Output['canvas']) => void>();
+	let capture: Promise<Result<Capture, OffscreenWebGLError>> | null = null;
 	const surface = createSurface(createCanvas());
 
 	if (!isErr(surface)) {
@@ -94,13 +104,13 @@ export function createEngine({
 		queues.delete(proxyId);
 	};
 
-	const rendererFor = (proxyId: string): Result<WebGLManager, OffscreenWebGLError> => {
+	const rendererFor = (proxyId: string): Result<Renderer, OffscreenWebGLError> => {
 		const renderer = renderers.get(proxyId);
 		if (renderer) return ok(renderer);
 		return err(failures.get(proxyId) ?? new OffscreenWebGLError('invalid-state', `WebGLManager not initialized for ${proxyId}`));
 	};
 
-	const init = (init: EngineInit): Result<WebGLManager, OffscreenWebGLError> => {
+	const init = (init: EngineInit): Result<Renderer, OffscreenWebGLError> => {
 		if (isErr(surface)) return surface;
 		if (init.output) {
 			const output = (init.output as HTMLCanvasElement).getContext('2d') as Output | null;
@@ -115,7 +125,9 @@ export function createEngine({
 				scheduler,
 				onPaint: (width, height) => {
 					const output = outputs.get(init.canvasId);
-					if (output) present(output, surface.value.canvas, width, height);
+					if (!output) return;
+					present(output, surface.value.canvas, width, height);
+					taps.get(init.proxyId)?.(output.canvas);
 				},
 				onError: (error) => onEvent(init.proxyId, { type: 'error', error }),
 			})
@@ -138,6 +150,61 @@ export function createEngine({
 			return isErr(outcome.value) ? err(OffscreenWebGLError.from(outcome.value.error)) : ok(outcome.value.value);
 		return outcome;
 	};
+
+	// ── Capture ──
+
+	const outputFor = (proxyId: string): Result<Output, OffscreenWebGLError> => {
+		const output = outputs.get(owners.get(proxyId) ?? '');
+		return output ? ok(output) : err(new OffscreenWebGLError('invalid-state', 'The session has no output canvas'));
+	};
+
+	const access: CaptureAccess = {
+		hold: (proxyId, held) => {
+			const renderer = rendererFor(proxyId);
+			return isErr(renderer) ? renderer : (renderer.value.hold(held), unit);
+		},
+		renderFrame: async (proxyId, frame, timeElapsed) => {
+			const renderer = rendererFor(proxyId);
+			return isErr(renderer) ? renderer : renderer.value.renderFrame(frame, timeElapsed);
+		},
+		paint: (proxyId) => {
+			const renderer = rendererFor(proxyId);
+			return isErr(renderer) ? renderer : renderer.value.paintCanvas();
+		},
+		output: (proxyId) => {
+			const output = outputFor(proxyId);
+			return isErr(output) ? output : ok(output.value.canvas);
+		},
+		redirect: (proxyId, target) => {
+			const canvasId = owners.get(proxyId) ?? '';
+			const live = outputs.get(canvasId);
+			outputs.set(canvasId, target);
+			return () => {
+				// Released meanwhile: leave it released.
+				if (outputs.get(canvasId) !== target) return;
+				if (live) outputs.set(canvasId, live);
+				else outputs.delete(canvasId);
+			};
+		},
+		tap: (proxyId, listener) => {
+			if (taps.has(proxyId)) return err(new OffscreenWebGLError('invalid-state', 'Already recording'));
+			taps.set(proxyId, listener);
+			return ok(() => void (taps.get(proxyId) === listener && taps.delete(proxyId)));
+		},
+	};
+
+	const loadCapture = (load: LoadCapture) =>
+		(capture ??= fromPromise(load(), OffscreenWebGLError.as('unsupported')).then((loaded) => {
+			if (isErr(loaded)) capture = null;
+			return isErr(loaded) ? loaded : ok(loaded.value.createCapture(access));
+		}));
+
+	/** Runs `task` with the capture module, in order with the session's other calls. */
+	const withCapture = <A>(proxyId: string, load: LoadCapture, task: (capture: Capture) => A | Promise<A>) =>
+		enqueue(proxyId, async () => {
+			const loaded = await loadCapture(load);
+			return isErr(loaded) ? loaded : task(loaded.value);
+		});
 
 	return {
 		init: (options) =>
@@ -163,6 +230,13 @@ export function createEngine({
 			owners.forEach((owner, proxyId) => {
 				if (owner === canvasId) void enqueue(proxyId, () => invoke(proxyId, 'destroy', []));
 			});
+		},
+		snapshot: (proxyId, options, load) => withCapture(proxyId, load, (capture) => capture.snapshot(proxyId, options)),
+		record: async (proxyId, settings, hooks, load) => {
+			if (settings.mode === 'offline') return withCapture(proxyId, load, (capture) => capture.offline(proxyId, settings, hooks));
+			// Started in order with the session's calls, but recording does not hold them back.
+			const started = await withCapture(proxyId, load, (capture) => capture.realtime(proxyId, settings, hooks));
+			return 'done' in started ? started.done : started;
 		},
 	};
 }

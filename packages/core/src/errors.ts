@@ -23,7 +23,11 @@ export type OffscreenWebGLErrorKind =
 	/** An operation was attempted in a state where it cannot run (e.g. before a shader exists). */
 	| 'invalid-state'
 	/** Releasing a resource failed. */
-	| 'cleanup';
+	| 'cleanup'
+	/** Encoding a snapshot or a recording failed. */
+	| 'encode'
+	/** The operation was cancelled through its `AbortSignal`. */
+	| 'aborted';
 
 export interface SerializedOffscreenWebGLError {
 	kind: OffscreenWebGLErrorKind;
@@ -67,9 +71,14 @@ export class OffscreenWebGLError extends Error {
 		return cause === undefined ? { kind: this.kind, message: this.message } : { kind: this.kind, message: this.message, cause };
 	}
 
-	/** Normalises anything thrown or received from the worker into an `OffscreenWebGLError`. */
+	/**
+	 * Normalises anything thrown or received from the worker into an `OffscreenWebGLError`. Errors
+	 * from another copy of this class (e.g. the worker's capture module) keep their `kind`.
+	 */
 	public static from(error: unknown, kind: OffscreenWebGLErrorKind = 'worker'): OffscreenWebGLError {
 		if (error instanceof OffscreenWebGLError) return error;
+		if (error instanceof Error && (error as Partial<OffscreenWebGLError>)._tag === 'OffscreenWebGLError')
+			return new OffscreenWebGLError((error as OffscreenWebGLError).kind, error.message, error.cause);
 		if (isSerialized(error)) return new OffscreenWebGLError(error.kind, error.message, error.cause);
 		return new OffscreenWebGLError(kind, error instanceof Error ? error.message : String(error), error);
 	}

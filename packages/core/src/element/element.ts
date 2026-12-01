@@ -72,6 +72,12 @@ const setFlags = (target: HTMLElement, state: ViewState) => {
 
 export const BRAND = '__offscreenWebGL';
 
+/** The controller behind an `<offscreen-webgl>` element, or null for anything else. */
+export const controllerOf = (element: unknown): Controller | null =>
+	element instanceof HTMLElement && (element.constructor as unknown as Record<string, unknown>)[BRAND]
+		? (element as unknown as { controller: Controller }).controller
+		: null;
+
 export function createOffscreenWebGLElement(): OffscreenWebGLElementConstructor {
 	class OffscreenWebGLElementImpl extends HTMLElement {
 		static readonly [BRAND] = true;

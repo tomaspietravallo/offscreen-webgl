@@ -10,7 +10,7 @@ import { isDataCloneError, OffscreenWebGLError } from '../errors';
 import type { Runtime, Session } from '../runtime';
 import type { FrameTask } from '../frame-scheduler';
 import { diffUniforms, isEmpty, type UniformRecord } from '../uniforms';
-import { isErr, map, type Result } from '../fx/result';
+import { err, isErr, map, type Result } from '../fx/result';
 import { acquireRelease, createScope, createSerialScope, delay, listen, type Scope, type SerialScope } from '../fx/scope';
 import { startStatsOverlay } from './stats-overlay';
 import {
@@ -56,6 +56,10 @@ export interface Controller {
 	setAttributeUniforms(uniforms: UniformRecord): void;
 	connect(canvas: HTMLCanvasElement): void;
 	disconnect(): void;
+	/** Runs `use` with the session once ready; `signal` aborts when the element disconnects. */
+	withSession<A>(
+		use: (session: Session, signal: AbortSignal) => Promise<Result<A, OffscreenWebGLError>>
+	): Promise<Result<A, OffscreenWebGLError>>;
 }
 
 /** What has been sent to the worker, so updates can be diffed instead of resent. */
@@ -434,6 +438,18 @@ export function createController(options: ControllerOptions): Controller {
 		setState({ loading: false, ready: false });
 	};
 
+	const withSession: Controller['withSession'] = async (use) => {
+		const conn = connection;
+		if (!conn || !state.ready)
+			return err(new OffscreenWebGLError('invalid-state', 'Nothing is rendering yet; wait for the ready event'));
+		const scope = conn.scope.fork();
+		const disconnected = new AbortController();
+		scope.add(() => disconnected.abort());
+		const result = await use(conn.session, disconnected.signal);
+		scope.close();
+		return result;
+	};
+
 	return {
 		get state() {
 			return state;
@@ -462,5 +478,6 @@ export function createController(options: ControllerOptions): Controller {
 		},
 		connect,
 		disconnect,
+		withSession,
 	};
 }

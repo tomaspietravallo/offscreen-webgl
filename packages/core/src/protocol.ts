@@ -16,4 +16,6 @@ export type Reply =
 			proxyId: string;
 			event: { type: 'error'; error: SerializedOffscreenWebGLError } | { type: 'context-restored' };
 	  }
-	| { type: 'BATCH'; replies: Reply[] };
+	| { type: 'BATCH'; replies: Reply[] }
+	/** Sent once when the worker script has loaded. */
+	| { type: 'READY' };

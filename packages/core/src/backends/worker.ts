@@ -1,9 +1,18 @@
-/** Runs the engine in a Web Worker. Calls and replies are batched per microtask. */
+/**
+ * Runs the engine in a Web Worker loaded from `worker.js` next to the entry, the standard pattern
+ * bundlers follow and that needs no `blob:` CSP source. Calls and replies are batched per microtask.
+ */
 import type { EngineInit } from '../engine';
 import { OffscreenWebGLError } from '../errors';
 import type { Command, Reply } from '../protocol';
 import { err, ok, tryCatch, type Result } from '../fx/result';
-import WebWorker from '../worker/webgl.worker?worker&inline';
+const createDefaultWorker = () => new Worker(new URL('../worker/webgl.worker.ts', import.meta.url), { type: 'module' });
+
+export interface WorkerBackend extends Backend {
+	/** True once the worker script has loaded; false if it failed to load first (e.g. a 404 or CSP block). */
+	readonly loaded: Promise<boolean>;
+	terminate(): void;
+}
 import type { Backend, Notify, Outcome } from './backend';
 
 export const supportsWorkerRendering = (): boolean =>
@@ -16,7 +25,10 @@ const carriesSharedMemory = (args: unknown[]) =>
 	typeof SharedArrayBuffer === 'function' &&
 	args.some((arg) => !!arg && typeof arg === 'object' && (arg as { buffer?: unknown }).buffer instanceof SharedArrayBuffer);
 
-export function workerBackend(notify: Notify, createWorker: () => Worker = () => new WebWorker()): Result<Backend, OffscreenWebGLError> {
+export function workerBackend(
+	notify: Notify,
+	createWorker: () => Worker = createDefaultWorker
+): Result<WorkerBackend, OffscreenWebGLError> {
 	if (!supportsWorkerRendering())
 		return err(new OffscreenWebGLError('unsupported', 'Web Workers with OffscreenCanvas are not supported'));
 	return tryCatch(() => {
@@ -25,6 +37,9 @@ export function workerBackend(notify: Notify, createWorker: () => Worker = () =>
 		let queue: Extract<Command, { id: string }>[] = [];
 		let failure: OffscreenWebGLError | null = null;
 		let counter = 0;
+		let ready = false;
+		let setLoaded: (loaded: boolean) => void = () => undefined;
+		const loaded = new Promise<boolean>((resolve) => (setLoaded = resolve));
 
 		const settle = (id: string, result: Result<unknown, OffscreenWebGLError>) => {
 			pending.get(id)?.(result);
@@ -32,7 +47,8 @@ export function workerBackend(notify: Notify, createWorker: () => Worker = () =>
 		};
 
 		const onReply = (reply: Reply): void => {
-			if (reply.type === 'BATCH') reply.replies.forEach(onReply);
+			if (reply.type === 'READY') setLoaded((ready = true));
+			else if (reply.type === 'BATCH') reply.replies.forEach(onReply);
 			else if (reply.type === 'RESPONSE') settle(reply.id, ok(reply.result));
 			else if (reply.type === 'ERROR') settle(reply.id, err(OffscreenWebGLError.from(reply.error)));
 			else
@@ -47,7 +63,9 @@ export function workerBackend(notify: Notify, createWorker: () => Worker = () =>
 			const error = new OffscreenWebGLError('worker', event.message || 'WebGL worker failed', event.error);
 			failure = error;
 			pending.forEach((_, id) => settle(id, err(error)));
-			notify(null, { type: 'error', error });
+			setLoaded(false);
+			// Before the script loads, the failed calls carry the error; nothing else is running yet.
+			if (ready) notify(null, { type: 'error', error });
 		};
 
 		const post = (message: Command) => {
@@ -84,6 +102,8 @@ export function workerBackend(notify: Notify, createWorker: () => Worker = () =>
 
 		return {
 			mode: 'worker' as const,
+			loaded,
+			terminate: () => worker.terminate(),
 			init: (init: EngineInit) =>
 				tryCatch(() => {
 					flush();

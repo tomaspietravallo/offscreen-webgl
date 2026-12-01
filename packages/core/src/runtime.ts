@@ -29,7 +29,7 @@ export interface Session extends SessionMethods {
 }
 
 export interface ConnectOptions {
-	/** Render with WebGL2. The session fails with `unsupported` where WebGL2 is unavailable. */
+	/** Render with WebGL2 (`unsupported` error where unavailable). Default `true`; `false` uses WebGL1. */
 	webgl2?: boolean;
 }
 
@@ -103,7 +103,7 @@ export function createRuntime({ mode = 'auto', createWorker }: RuntimeOptions = 
 		return via.init({ proxyId, canvasId, output, width: canvas.width, height: canvas.height, webgl2 });
 	};
 
-	const connect = (canvas: HTMLCanvasElement, { webgl2 = false }: ConnectOptions = {}): Result<Session, OffscreenWebGLError> => {
+	const connect = (canvas: HTMLCanvasElement, { webgl2 = true }: ConnectOptions = {}): Result<Session, OffscreenWebGLError> => {
 		const started = start();
 		if (isErr(started)) return started;
 		const proxyId = `session-${++counter}`;

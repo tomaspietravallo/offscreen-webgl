@@ -107,7 +107,7 @@ You can also load a shader with `fragmentShaderURL`. URL paths beginning with `/
 | Prop                    | Type                                   | Default / purpose                                                          |
 | ----------------------- | -------------------------------------- | -------------------------------------------------------------------------- |
 | `fragmentShader`        | `string \| string[][]`                 | Built-in UV gradient; inline fragment source or shader groups.             |
-| `webgl2`                | `boolean`                              | Default `false`; render with WebGL2. See [WebGL2](#webgl2).                |
+| `webgl2`                | `boolean`                              | Default `true`; `false` renders with WebGL1. See [WebGL2](#webgl2).        |
 | `fragmentShaderURL`     | `string \| string[][]`                 | Fetch fragment source from URL(s); takes precedence over inline source.    |
 | `vertexShader`          | `string`                               | Built-in passthrough matching each fragment shader's GLSL version.         |
 | `vertexShaderURL`       | `string`                               | Fetch vertex source; takes precedence over inline source.                  |
@@ -264,7 +264,7 @@ Pass nested arrays to `fragmentShader` or `fragmentShaderURL` to configure shade
 
 ## WebGL2 and GLSL ES 3.00
 
-Set `webgl2` to render with a WebGL2 context, which accepts GLSL ES 3.00 shaders (`#version 300 es`) as well as ES 1.00 ones. WebGL1 stays the default. On the custom element, use the `webgl2` property or a boolean `webgl2` attribute.
+Components render with WebGL2, so shaders can use GLSL ES 3.00 (`#version 300 es`) as well as ES 1.00. Set `webgl2={false}` (or `webgl2="false"` on the element) to use WebGL1. Where WebGL2 is unavailable, components fail with an `unsupported` error.
 
 ```tsx
 const shader = `#version 300 es
@@ -278,12 +278,10 @@ const shader = `#version 300 es
   }
 `;
 
-<OffscreenWebGL webgl2 fragmentShader={shader} u_rotation={[0, 1, -1, 0]} />;
+<OffscreenWebGL fragmentShader={shader} u_rotation={[0, 1, -1, 0]} />;
 ```
 
-`#version 300 es` must be the first line of the shader; only comments and whitespace may come before it. Without a `vertexShader`, each pass gets the built-in vertex shader whose version matches its fragment shader, so ES 1.00 and ES 3.00 passes can be mixed. Under `webgl2`, the built-in fragment shader is ES 3.00 too. A custom vertex shader must use the same version as the fragment shaders it is linked with. The defaults are exported as `DEFAULT_VS_SHADER_ES300` and `DEFAULT_FS_SHADER_ES300`.
-
-WebGL1 and WebGL2 components share a runtime: each context type gets its own shared context, created when the first component needs it. Changing `webgl2` restarts the component's renderer on the same canvas. Where WebGL2 is unavailable, the component fails with an `unsupported` error and does not fall back to WebGL1. `manager.getGLContext()` returns a `WebGL2RenderingContext` in worker callbacks of WebGL2 components, and `manager.surface.webgl2` tells the two apart.
+`#version 300 es` must be the first line of the shader; only comments and whitespace may come before it. Without a `vertexShader`, each pass gets a built-in vertex shader of the same GLSL version, so ES 1.00 and ES 3.00 passes can be mixed.
 
 </section>
 

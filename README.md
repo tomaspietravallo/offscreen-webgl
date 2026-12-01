@@ -17,7 +17,7 @@ Framework-agnostic WebGL fragment shader rendering with an OffscreenCanvas and a
 - Framework agnostic: a standard custom element, plus an optional thin React wrapper.
 - Pass uniforms as props, properties or attributes, or use a uniform stream for frequent updates.
 - Compose multiple shader passes with framebuffer effects.
-- Opt into WebGL2 and GLSL ES 3.00 (`#version 300 es`) per element; WebGL1 stays the default.
+- WebGL2 and GLSL ES 3.00 (`#version 300 es`), with a WebGL1 opt-out.
 - Typed uniforms of every non-sampler GLSL type: floats, ints, uints, bools, vectors, matrices and arrays.
 - Zero dependencies.
 
@@ -61,7 +61,7 @@ export default function App() {
 }
 ```
 
-`u_*` props become uniforms (typed from the shader source; matrices and arrays are flat, column-major arrays), `webgl2` renders with WebGL2 and GLSL ES 3.00, `f_*` props are serialised and run next to the renderer (names containing `each` run every frame), and `onReady` / `onError` map to the element's events. The component renders on the server and starts on the client after hydration.
+`u_*` props become uniforms (typed from the shader source; matrices and arrays are flat, column-major arrays), `webgl2={false}` renders with WebGL1, `f_*` props are serialised and run next to the renderer (names containing `each` run every frame), and `onReady` / `onError` map to the element's events. The component renders on the server and starts on the client after hydration.
 
 ## Custom element
 
@@ -91,7 +91,7 @@ export default function App() {
 | `vertexShaderURL`       | `vertex-shader-url`       |                                                                                                                              |
 | `fragmentShader`        | `fragment-shader`         | Property also accepts `string[][]` for multipass groups.                                                                     |
 | `fragmentShaderURL`     | `fragment-shader-url`     | Property also accepts `string[][]`.                                                                                          |
-| `webgl2`                | `webgl2`                  | Default `false`. Render with WebGL2; `unsupported` error where unavailable.                                                  |
+| `webgl2`                | `webgl2`                  | Default `true` (`unsupported` error without WebGL2). Set to `false` / `"false"` to render with WebGL1.                       |
 | `refreshRate`           | `refresh-rate`            | Frames per second for `f_each*` callbacks. Default 30.                                                                       |
 | `pauseWhenHidden`       | `pause-when-hidden`       | Default `true`. Set the attribute to `"false"` to keep rendering.                                                            |
 | `disableResizeObserver` | `disable-resize-observer` |                                                                                                                              |

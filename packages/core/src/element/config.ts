@@ -1,5 +1,5 @@
 /** The element's reactive inputs, their defaults, and the pure functions that interpret them. */
-import { DEFAULT_FS_SHADER, DEFAULT_FS_SHADER_ES300 } from '../defaults';
+import { DEFAULT_FS_SHADER } from '../defaults';
 import { OffscreenWebGLError, type ShaderStage } from '../errors';
 import { DEFAULT_FRAME_RATE, type RunOnWorkerContextFn } from '../renderer/renderer';
 import type { UniformStream } from '../uniform-stream';
@@ -12,7 +12,7 @@ export interface OffscreenWebGLConfig {
 	vertexShaderURL: string | undefined;
 	fragmentShader: string | string[][] | undefined;
 	fragmentShaderURL: string | string[][] | undefined;
-	/** Render with WebGL2, which also accepts GLSL ES 3.00 (`#version 300 es`) shaders. Changing it reconnects. */
+	/** Render with WebGL2 (`unsupported` error where unavailable); `false` uses WebGL1. Changing it reconnects. */
 	webgl2: boolean;
 	/** Frames per second for `f_each*` callbacks and uniform stream paints. */
 	refreshRate: number;
@@ -33,7 +33,7 @@ export const defaultConfig: Readonly<OffscreenWebGLConfig> = Object.freeze({
 	vertexShaderURL: undefined,
 	fragmentShader: undefined,
 	fragmentShaderURL: undefined,
-	webgl2: false,
+	webgl2: true,
 	refreshRate: DEFAULT_FRAME_RATE,
 	disableResizeObserver: false,
 	pauseWhenHidden: true,
@@ -75,7 +75,7 @@ export function planShaders(config: OffscreenWebGLConfig): Result<ShaderPlans, O
 		: ok({ kind: 'source', source: config.vertexShader ?? null });
 	if (vertex._tag === 'Err') return vertex;
 
-	const { fragmentShaderURL, fragmentShader = config.webgl2 ? DEFAULT_FS_SHADER_ES300 : DEFAULT_FS_SHADER } = config;
+	const { fragmentShaderURL, fragmentShader = DEFAULT_FS_SHADER } = config;
 	const fragment: Result<FragmentPlan, OffscreenWebGLError> = fragmentShaderURL
 		? Array.isArray(fragmentShaderURL)
 			? pipe(

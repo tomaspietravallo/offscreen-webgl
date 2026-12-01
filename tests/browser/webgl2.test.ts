@@ -74,7 +74,7 @@ function mount(html: string): OffscreenWebGLElement {
 describe.each<Exclude<RuntimeMode, 'auto'>>(['worker', 'main-thread'])('WebGL2 (%s)', (mode) => {
 	const runtime = createRuntime({ mode });
 
-	async function create(groups: string[][], webgl2 = true): Promise<{ canvas: HTMLCanvasElement; session: Session }> {
+	async function create(groups: string[][], webgl2?: boolean): Promise<{ canvas: HTMLCanvasElement; session: Session }> {
 		const canvas = document.createElement('canvas');
 		const session = getOrThrow(runtime.connect(canvas, { webgl2 }));
 		cleanups.push(() => void session.destroy());
@@ -85,7 +85,7 @@ describe.each<Exclude<RuntimeMode, 'auto'>>(['worker', 'main-thread'])('WebGL2 (
 		return { canvas, session };
 	}
 
-	it('renders GLSL ES 3.00 next to WebGL1 sessions, each on its own context', async () => {
+	it('renders GLSL ES 3.00 by default, next to WebGL1 sessions on their own context', async () => {
 		const modern = await create([[red300]]);
 		const legacy = await create([[red100]], false);
 		await vi.waitFor(() => {
@@ -120,10 +120,10 @@ describe.each<Exclude<RuntimeMode, 'auto'>>(['worker', 'main-thread'])('WebGL2 (
 		await unwrap(session.checkWebGLVitals());
 	});
 
-	it('renders from the webgl2 attribute with matrix uniforms, and reconnects when it is toggled', async () => {
+	it('renders with matrix uniform attributes, and reconnects when webgl2 is toggled', async () => {
 		defineOffscreenWebGL();
 		const element = mount(
-			`<offscreen-webgl webgl2 u_count="7" u_pair="1 4000000000" u_flag="true" u_m4="${typedValues.u_m4.join(' ')}" u_m23="0 1 2 3 4 5" u_ints="0, 0, -5"></offscreen-webgl>`
+			`<offscreen-webgl u_count="7" u_pair="1 4000000000" u_flag="true" u_m4="${typedValues.u_m4.join(' ')}" u_m23="0 1 2 3 4 5" u_ints="0, 0, -5"></offscreen-webgl>`
 		);
 		element.runtime = runtime;
 		element.fragmentShader = typed300;
@@ -135,18 +135,20 @@ describe.each<Exclude<RuntimeMode, 'auto'>>(['worker', 'main-thread'])('WebGL2 (
 		});
 		await vi.waitFor(() => expect(pixel(canvas, 1, 1)).toEqual([0, 255, 0, 255]));
 
-		element.removeAttribute('webgl2');
+		element.setAttribute('webgl2', 'false');
 		await vi.waitFor(() => expect(errors).toContain('compile'));
+		expect(element.webgl2).toBe(false);
 		expect(element.dataset.ready).toBe('false');
 
-		element.webgl2 = true;
+		element.removeAttribute('webgl2');
 		await vi.waitFor(() => expect(element.dataset.ready).toBe('true'));
 		await vi.waitFor(() => expect(pixel(canvas, 1, 1)).toEqual([0, 255, 0, 255]));
+		expect(element.webgl2).toBe(true);
 	});
 
 	it('streams the new uniform types', async () => {
 		defineOffscreenWebGL();
-		const element = mount('<offscreen-webgl webgl2></offscreen-webgl>');
+		const element = mount('<offscreen-webgl></offscreen-webgl>');
 		const stream = createUniformStream(typedValues);
 		element.runtime = runtime;
 		element.configure({ fragmentShader: typed300, uniformStream: stream });
@@ -157,18 +159,6 @@ describe.each<Exclude<RuntimeMode, 'auto'>>(['worker', 'main-thread'])('WebGL2 (
 		await vi.waitFor(() => expect(pixel(canvas, 1, 1)).toEqual([0, 255, 0, 255]));
 		stream.set('u_flag', false);
 		await vi.waitFor(() => expect(pixel(canvas, 1, 1)).toEqual([255, 0, 0, 255]));
-	});
-
-	it('uses an ES 3.00 default fragment shader under webgl2', async () => {
-		defineOffscreenWebGL();
-		const element = mount('<offscreen-webgl webgl2></offscreen-webgl>');
-		element.runtime = runtime;
-		const canvas = await vi.waitFor(() => {
-			expect(element.dataset.ready).toBe('true');
-			return element.querySelector('canvas')!;
-		});
-		// The default shader paints the UV gradient: the top-left pixel is green-dominant.
-		await vi.waitFor(() => expect(pixel(canvas, 0, 0)).toEqual([32, 223, 0, 255]));
 	});
 
 	it('forwards the webgl2 prop from React', async () => {
@@ -189,7 +179,7 @@ describe.each<Exclude<RuntimeMode, 'auto'>>(['worker', 'main-thread'])('WebGL2 (
 });
 
 describe('WebGL2 unavailable', () => {
-	it('fails the session with kind unsupported and leaves WebGL1 sessions working', async () => {
+	it('fails with unsupported unless webgl2 is false', async () => {
 		const getContext = OffscreenCanvas.prototype.getContext;
 		vi.spyOn(OffscreenCanvas.prototype, 'getContext').mockImplementation(function (
 			this: OffscreenCanvas,
@@ -199,16 +189,17 @@ describe('WebGL2 unavailable', () => {
 			return type === 'webgl2' ? null : (getContext as (...args: unknown[]) => unknown).call(this, type, ...rest);
 		} as typeof getContext);
 		const runtime = createRuntime({ mode: 'main-thread' });
-		const modern = getOrThrow(runtime.connect(document.createElement('canvas'), { webgl2: true }));
-		const legacy = getOrThrow(runtime.connect(document.createElement('canvas')));
+		const modern = getOrThrow(runtime.connect(document.createElement('canvas')));
+		const legacy = getOrThrow(runtime.connect(document.createElement('canvas'), { webgl2: false }));
 		cleanups.push(
 			() => void modern.destroy(),
 			() => void legacy.destroy()
 		);
 		await expect(unwrap(modern.setVertexShader(null))).rejects.toMatchObject({
 			kind: 'unsupported',
-			message: 'WebGL2 is not supported',
+			message: expect.stringMatching(/^WebGL2 is not supported/),
 		});
 		await unwrap(legacy.setVertexShader(null));
+		await unwrap(legacy.setFragmentShaders([red100]));
 	});
 });

@@ -18,8 +18,8 @@ export interface EngineInit {
 	output?: OffscreenCanvas | HTMLCanvasElement;
 	width: number;
 	height: number;
-	/** Render into the WebGL2 surface. Fails with `unsupported` where WebGL2 is unavailable. */
-	webgl2?: boolean;
+	/** Use the WebGL2 surface; fails with `unsupported` where WebGL2 is unavailable. */
+	webgl2: boolean;
 }
 
 type Outcome = Promise<Result<unknown, OffscreenWebGLError>>;
@@ -118,7 +118,7 @@ export function createEngine({
 	};
 
 	const init = (init: EngineInit): Result<WebGLManager, OffscreenWebGLError> => {
-		const surface = surfaceFor(!!init.webgl2);
+		const surface = surfaceFor(init.webgl2);
 		if (isErr(surface)) return surface;
 		if (init.output) {
 			const output = (init.output as HTMLCanvasElement).getContext('2d') as Output | null;

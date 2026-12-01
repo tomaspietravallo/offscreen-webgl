@@ -27,7 +27,7 @@ export interface OffscreenWebGLProps<V, F, VURL, FURL> {
 	vertexShaderURL?: VURL;
 	fragmentShader?: F;
 	fragmentShaderURL?: FURL;
-	/** Render with WebGL2 and allow GLSL ES 3.00 (`#version 300 es`) shaders. */
+	/** Render with WebGL2 (`unsupported` error where unavailable). Default `true`; `false` uses WebGL1. */
 	webgl2?: boolean;
 	refreshRate?: number;
 	disableResizeObserver?: boolean;

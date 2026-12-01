@@ -11,5 +11,5 @@ export type { UniformComponent, UniformRecord, UniformValue, WebGLUniformName } 
 export type { ShaderUniformProps, UniformsOfSource } from './uniform-types';
 export { createUniformStream, type UniformStream } from './uniform-stream';
 export { OffscreenWebGLError, type OffscreenWebGLErrorKind } from './errors';
-export { DEFAULT_FS_SHADER, DEFAULT_FS_SHADER_ES300, DEFAULT_VS_SHADER, DEFAULT_VS_SHADER_ES300 } from './defaults';
+export { DEFAULT_FS_SHADER, DEFAULT_VS_SHADER } from './defaults';
 export { Result, pipe } from './fx';

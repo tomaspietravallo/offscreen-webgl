@@ -48,7 +48,13 @@ export function fitSize(current: Size, demands: Iterable<SurfaceDemand>): Size |
 
 export function createSurface(canvas: SurfaceCanvas, { webgl2 = false }: { webgl2?: boolean } = {}): Result<Surface, OffscreenWebGLError> {
 	const gl = (canvas as HTMLCanvasElement).getContext(webgl2 ? 'webgl2' : 'webgl') as GL | null;
-	if (!gl) return err(new OffscreenWebGLError('unsupported', webgl2 ? 'WebGL2 is not supported' : 'WebGL is not supported'));
+	if (!gl)
+		return err(
+			new OffscreenWebGLError(
+				'unsupported',
+				webgl2 ? 'WebGL2 is not supported; set webgl2 to false to render with WebGL1' : 'WebGL is not supported'
+			)
+		);
 
 	const demands = new Map<SurfaceClaim, SurfaceDemand>();
 

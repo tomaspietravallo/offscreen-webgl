@@ -1,0 +1,2 @@
+# Visual test references
+tests/visual/snapshots/*.png filter=lfs diff=lfs merge=lfs -text

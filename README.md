@@ -113,9 +113,33 @@ element.runtime = runtime; // or <OffscreenWebGL runtime={runtime} />
 
 If you use a Content Security Policy, allow `worker-src blob:`, or use `mode: 'main-thread'`.
 
+## Capture
+
+```ts
+const image = await element.snapshot({ type: 'image/png' }); // also 'image/webp' and 'image/jpeg', with `quality`
+if (image._tag === 'Ok') download(image.value);
+
+const loop = await element.record({ duration: 4000, fps: 60 }); // a 4 second WebM loop
+```
+
+Both return a `Result` holding a `Blob`. In React, a `ref` on the component gives the element: `<OffscreenWebGL ref={ref} />`, then `ref.current.record(...)`. Frames are encoded with WebCodecs where the renderer runs, so in worker mode only the finished file crosses to the main thread.
+
+| `record` option | Default     | Purpose                                                                                      |
+| --------------- | ----------- | -------------------------------------------------------------------------------------------- |
+| `duration`      | required    | Length in milliseconds.                                                                      |
+| `fps`           | `60`        | Frames per second of the file.                                                               |
+| `format`        | `'webm'`    | `'webm'` (VP9, or VP8) or `'mp4'` (H.264).                                                   |
+| `mode`          | `'offline'` | `'offline'` renders each frame at an exact time; `'realtime'` encodes frames as they appear. |
+| `codec`         | per format  | A WebCodecs codec string. The default picks a level that fits the canvas size.               |
+| `bitrate`       | encoder     | Bits per second.                                                                             |
+| `signal`        |             | An `AbortSignal`; aborting resolves to an `aborted` error.                                   |
+| `onProgress`    |             | Called with `{ frame, total }`.                                                              |
+
+Offline recording runs the `f_each*` callbacks at `timeElapsed` = 0, `1000 / fps`, `2000 / fps`… (awaiting them) and paints each frame, so a loop comes out exact however fast the machine is, as long as the callbacks only depend on `frame` and `timeElapsed`. The visible canvas keeps its current frame meanwhile, uniform stream values are held, and other updates to that element wait until the recording ends. Real-time recording captures what is painted, so callbacks must call `paintCanvas()`. Frame dimensions are rounded down to even numbers. A browser without WebCodecs, or without an encoder for the codec, gives an `unsupported` error; capturing before the element is ready gives `invalid-state`; disconnecting the element aborts its recordings.
+
 ## Errors
 
-Every failure is an `OffscreenWebGLError` with a `kind`: `compile`, `link`, `fetch`, `context-lost`, `callback`, `worker`, `unsupported`, `invalid-input`, `invalid-state` or `cleanup`. Renderer methods available to `f_*` callbacks return a tagged `Result` (`{ _tag: 'Ok', value }` or `{ _tag: 'Err', error }`) instead of throwing. The `Result` helpers are exported.
+Every failure is an `OffscreenWebGLError` with a `kind`: `compile`, `link`, `fetch`, `context-lost`, `callback`, `worker`, `unsupported`, `invalid-input`, `invalid-state`, `cleanup`, `encode` or `aborted`. Renderer methods available to `f_*` callbacks return a tagged `Result` (`{ _tag: 'Ok', value }` or `{ _tag: 'Err', error }`) instead of throwing. The `Result` helpers are exported.
 
 ## Project links
 

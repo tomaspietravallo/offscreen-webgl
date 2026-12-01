@@ -118,6 +118,7 @@ You can also load a shader with `fragmentShaderURL`. URL paths beginning with `/
 | `onReady`               | `() => void`                           | Called when the first frame is painted and after a WebGL context restore.  |
 | `runtime`               | `Runtime`                              | Render with `createRuntime({ mode })`; defaults to the shared runtime.     |
 | `stats`                 | `boolean`                              | Development only: overlay with frame rate, paint time, mode and size.      |
+| `ref`                   | `Ref<OffscreenWebGLElement>`           | The `<offscreen-webgl>` element, for `snapshot()` and `record()`.          |
 | `u_<name>`              | `number \| number[]`                   | Float or float vector uniform.                                             |
 | `f_<name>`              | function                               | Run a callback in the worker; names containing `each` run every frame.     |
 
@@ -246,8 +247,55 @@ Pass nested arrays to `fragmentShader` or `fragmentShaderURL` to configure shade
 
 </section>
 
-<section id="errors">
+<section id="capture">
 <div className="section-number">08</div>
+
+## Capture
+
+Pass a `ref` to reach the element's capture methods.
+
+```tsx
+import { useRef } from 'react';
+import { OffscreenWebGL, type OffscreenWebGLElement } from '@offscreen-webgl/react';
+
+function Recorder() {
+	const ref = useRef<OffscreenWebGLElement>(null);
+	const save = async () => {
+		const loop = await ref.current!.record({ duration: 4000, fps: 60, format: 'mp4' });
+		if (loop._tag === 'Ok') download(loop.value);
+	};
+	return (
+		<>
+			<OffscreenWebGL ref={ref} fragmentShader={shader} f_each_animate={animate} />
+			<button onClick={save}>Save loop</button>
+		</>
+	);
+}
+```
+
+<div className="table-wrap">
+
+| `record` option | Default     | Purpose                                                                                      |
+| --------------- | ----------- | -------------------------------------------------------------------------------------------- |
+| `duration`      | required    | Length in milliseconds.                                                                      |
+| `fps`           | `60`        | Frames per second of the file.                                                               |
+| `format`        | `'webm'`    | `'webm'` (VP9, or VP8) or `'mp4'` (H.264).                                                   |
+| `mode`          | `'offline'` | `'offline'` renders each frame at an exact time; `'realtime'` encodes frames as they appear. |
+| `codec`         | per format  | A WebCodecs codec string. The default picks a level that fits the canvas size.               |
+| `bitrate`       | encoder     | Bits per second.                                                                             |
+| `signal`        |             | An `AbortSignal`; aborting resolves to an `aborted` error.                                   |
+| `onProgress`    |             | Called with `{ frame, total }`.                                                              |
+
+</div>
+
+`snapshot({ type, quality })` returns the current frame as a PNG (default), WebP or JPEG `Blob`, and `record(options)` returns a WebM or MP4 `Blob`, both wrapped in a `Result`. Frames are encoded with WebCodecs next to the renderer, so in the worker only the finished file is sent back.
+
+Offline recording runs the `f_each*` callbacks at `timeElapsed` = 0, `1000 / fps`, `2000 / fps`… (awaiting them) and paints each frame, so a loop comes out exact however fast the machine is, as long as the callbacks only depend on `frame` and `timeElapsed`. The visible canvas keeps its current frame meanwhile, uniform stream values are held, and other updates to that element wait until the recording ends. Real-time recording captures what is painted, so callbacks must call `paintCanvas()`. Frame dimensions are rounded down to even numbers. A browser without WebCodecs, or without an encoder for the codec, gives an `unsupported` error; capturing before the element is ready gives `invalid-state`; disconnecting the element aborts its recordings.
+
+</section>
+
+<section id="errors">
+<div className="section-number">09</div>
 
 ## Errors
 
@@ -263,14 +311,14 @@ function report(error: OffscreenWebGLError) {
 <OffscreenWebGL fragmentShader={shader} onError={report} />;
 ```
 
-`kind` says where the error came from: `compile`, `link`, `fetch`, `callback`, `context-lost`, `worker`, `unsupported`, `invalid-input`, `invalid-state` or `cleanup`. Compile and link errors include the browser's shader info log unchanged in the message, prefixed with the stage and, for multi-pass shaders, the zero-based group and pass. When the failure started as a thrown error, such as a failed `fetch` or an `f_` callback that throws, that original error is kept as `cause`.
+`kind` says where the error came from: `compile`, `link`, `fetch`, `callback`, `context-lost`, `worker`, `unsupported`, `invalid-input`, `invalid-state`, `cleanup`, `encode` or `aborted`. Compile and link errors include the browser's shader info log unchanged in the message, prefixed with the stage and, for multi-pass shaders, the zero-based group and pass. When the failure started as a thrown error, such as a failed `fetch` or an `f_` callback that throws, that original error is kept as `cause`.
 
 Compile, link, fetch and unsupported errors during setup stop the component from rendering; `data-ready` stays `false` and `onReady` is not called until a corrected shader is passed. A callback that throws on every frame is reported once until it throws a different error or is replaced; the other callbacks keep running.
 
 </section>
 
 <section id="limitations">
-<div className="section-number">09</div>
+<div className="section-number">10</div>
 
 ## Limitations
 
@@ -287,7 +335,7 @@ Compile, link, fetch and unsupported errors during setup stop the component from
 </section>
 
 <section id="versions">
-<div className="section-number">10</div>
+<div className="section-number">11</div>
 
 ## Versions and releases
 

@@ -17,6 +17,7 @@ import {
 	type RunOnWorkerContextFnName,
 	type Runtime,
 	type ShaderUniformProps,
+	type UniformComponent,
 	type UniformRecord,
 	type UniformStream,
 } from '@offscreen-webgl/core';
@@ -51,7 +52,9 @@ function splitProps(rest: Record<string, unknown>) {
 	for (const key in rest) {
 		const value = rest[key];
 		if (key.startsWith('u_'))
-			uniforms[key as keyof UniformRecord] = Array.isArray(value) ? Array.from(value as number[]) : (value as number);
+			uniforms[key as keyof UniformRecord] = Array.isArray(value)
+				? Array.from(value as UniformComponent[])
+				: (value as UniformComponent);
 		else if (key.startsWith('f_')) functions[key] = value as RunOnWorkerContextFn;
 	}
 	return { uniforms, functions };

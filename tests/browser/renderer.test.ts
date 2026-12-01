@@ -36,6 +36,23 @@ const UNIFORM_COLOR_FS = `
   }
 `;
 
+// Green only when every typed uniform holds the value the test uploads. Matrices are column-major.
+const TYPED_UNIFORMS_FS = `
+  precision highp float;
+  uniform int u_count;
+  uniform bool u_flag;
+  uniform ivec2 u_pair;
+  uniform bvec2 u_mask;
+  uniform mat2 u_m2;
+  uniform mat3 u_m3;
+  uniform float u_weights[3];
+  void main() {
+    bool ok = u_count == 3 && u_flag && u_pair == ivec2(-1, 2) && u_mask == bvec2(false, true)
+      && u_m2[1] == vec2(3.0, 4.0) && u_m3[2][1] == 7.0 && u_weights[2] == 0.125;
+    gl_FragColor = ok ? vec4(0.0, 1.0, 0.0, 1.0) : vec4(1.0, 0.0, 0.0, 1.0);
+  }
+`;
+
 const INVALID_FS = `this is not valid GLSL!`;
 
 const UNDECLARED_FS = `
@@ -232,16 +249,43 @@ describe('renderer (browser)', () => {
 		manager.paintCanvas();
 
 		const getUniformLocation = vi.spyOn(gl, 'getUniformLocation');
-		const uniform3f = vi.spyOn(gl, 'uniform3f');
+		const uniform3fv = vi.spyOn(gl, 'uniform3fv');
 		for (let i = 0; i < 10; i++) manager.paintCanvas();
 		expect(getUniformLocation).not.toHaveBeenCalled();
-		expect(uniform3f).not.toHaveBeenCalled();
+		expect(uniform3fv).not.toHaveBeenCalled();
 
 		manager.updateUniform('u_color', [0, 1, 0]);
 		manager.paintCanvas();
 		expect(getUniformLocation).not.toHaveBeenCalled();
-		expect(uniform3f).toHaveBeenCalledTimes(1);
+		expect(uniform3fv).toHaveBeenCalledTimes(1);
 		expect(readPixel(gl, 1, 1)).toEqual([0, 255, 0, 255]);
+	});
+
+	it('uploads int, bool, vector, matrix and array uniforms by their declared type', () => {
+		manager = buildManager(TYPED_UNIFORMS_FS);
+		manager.updateUniforms({
+			u_count: 3,
+			u_flag: true,
+			u_pair: [-1, 2],
+			u_mask: [false, true],
+			u_m2: [1, 2, 3, 4],
+			u_m3: [0, 1, 2, 3, 4, 5, 6, 7, 8],
+			u_weights: [0.5, 0.25, 0.125],
+		});
+		expect(manager.paintCanvas()._tag).toBe('Ok');
+		const gl = manager.getGLContext();
+		expect(readPixel(gl, 1, 1)).toEqual([0, 255, 0, 255]);
+		expect(manager.checkWebGLVitals()._tag).toBe('Ok');
+
+		// Values that do not fit the declaration are skipped instead of raising GL errors.
+		manager.updateUniforms({ u_count: [1, 2], u_m2: [1, 2, 3] });
+		expect(manager.paintCanvas()._tag).toBe('Ok');
+		expect(readPixel(gl, 1, 1)).toEqual([0, 255, 0, 255]);
+		expect(manager.checkWebGLVitals()._tag).toBe('Ok');
+
+		manager.updateUniform('u_flag', false);
+		manager.paintCanvas();
+		expect(readPixel(gl, 1, 1)).toEqual([255, 0, 0, 255]);
 	});
 
 	// ── Shader compilation failure ──────────────────────────────────────────

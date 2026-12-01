@@ -18,10 +18,12 @@ import {
 	destroyFramebuffer,
 	linkProgram,
 	resizeFramebuffer,
-	setFloatUniform,
+	activeUniforms,
+	setUniform,
 	withScissor,
 	type Framebuffer,
 	type GL,
+	type UniformSlot,
 } from './webgl';
 
 export type { WebGLUniformName } from '../uniforms';
@@ -181,7 +183,7 @@ interface Gpu {
 	compiled: Compiled | null;
 	quads: Map<WebGLProgram, WebGLBuffer>;
 	framebuffers: readonly [Framebuffer, Framebuffer] | null;
-	locations: Map<WebGLProgram, Map<WebGLUniformName, WebGLUniformLocation | null>>;
+	slots: Map<WebGLProgram, Map<string, UniformSlot>>;
 	positions: Map<WebGLProgram, number>;
 	applied: Map<WebGLProgram, Map<WebGLUniformName, number>>;
 }
@@ -191,7 +193,7 @@ const emptyGpu = (): Gpu => ({
 	compiled: null,
 	quads: new Map(),
 	framebuffers: null,
-	locations: new Map(),
+	slots: new Map(),
 	positions: new Map(),
 	applied: new Map(),
 });
@@ -241,7 +243,7 @@ export function createRenderer(surface: Surface, options: RendererOptions = {}):
 		gpu.compiled?.shaders.forEach((group) => group.forEach((shader) => gl.deleteShader(shader)));
 		gpu.compiled?.programs.forEach((group) => group.forEach((program) => gl.deleteProgram(program)));
 		gpu.quads.forEach((buffer) => gl.deleteBuffer(buffer));
-		gpu = { ...gpu, compiled: null, quads: new Map(), locations: new Map(), positions: new Map(), applied: new Map() };
+		gpu = { ...gpu, compiled: null, quads: new Map(), slots: new Map(), positions: new Map(), applied: new Map() };
 		quadRequested = false;
 	};
 
@@ -341,14 +343,14 @@ export function createRenderer(surface: Surface, options: RendererOptions = {}):
 	/** Uploads only the uniforms whose version changed since this program last saw them. */
 	const applyUniforms = (program: WebGLProgram) => {
 		const applied = lookup(gpu.applied, program, () => new Map<WebGLUniformName, number>());
-		const locations = lookup(gpu.locations, program, () => new Map<WebGLUniformName, WebGLUniformLocation | null>());
+		const slots = lookup(gpu.slots, program, () => activeUniforms(gl, program));
 		for (const name in uniforms.values) {
 			const uniform = name as WebGLUniformName;
 			const version = uniforms.versions.get(uniform)!;
 			if (applied.get(uniform) === version) continue;
 			applied.set(uniform, version);
-			const location = lookup(locations, uniform, () => gl.getUniformLocation(program, uniform));
-			if (location) setFloatUniform(gl, location, uniforms.values[uniform]);
+			const slot = slots.get(uniform);
+			if (slot) setUniform(gl, slot, uniforms.values[uniform]);
 		}
 	};
 

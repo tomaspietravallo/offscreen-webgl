@@ -1,10 +1,12 @@
 /** Runs the engine in a Web Worker. Calls and replies are batched per microtask. */
+import type { RecordHooks } from '../capture/capture';
+import type { RecordProgress, RecordSettings, SnapshotOptions } from '../capture/options';
 import type { EngineInit } from '../engine';
 import { OffscreenWebGLError } from '../errors';
 import type { Command, Reply } from '../protocol';
 import { err, ok, tryCatch, type Result } from '../fx/result';
 import WebWorker from '../worker/webgl.worker?worker&inline';
-import type { Backend, Notify, Outcome } from './backend';
+import type { Backend, Captured, Notify, Outcome } from './backend';
 
 export const supportsWorkerRendering = (): boolean =>
 	typeof Worker !== 'undefined' &&
@@ -22,6 +24,7 @@ export function workerBackend(notify: Notify, createWorker: () => Worker = () =>
 	return tryCatch(() => {
 		const worker = createWorker();
 		const pending = new Map<string, (result: Result<unknown, OffscreenWebGLError>) => void>();
+		const progress = new Map<string, (progress: RecordProgress) => void>();
 		let queue: Extract<Command, { id: string }>[] = [];
 		let failure: OffscreenWebGLError | null = null;
 		let counter = 0;
@@ -35,6 +38,7 @@ export function workerBackend(notify: Notify, createWorker: () => Worker = () =>
 			if (reply.type === 'BATCH') reply.replies.forEach(onReply);
 			else if (reply.type === 'RESPONSE') settle(reply.id, ok(reply.result));
 			else if (reply.type === 'ERROR') settle(reply.id, err(OffscreenWebGLError.from(reply.error)));
+			else if (reply.type === 'PROGRESS') progress.get(reply.id)?.(reply.progress);
 			else
 				notify(
 					reply.proxyId,
@@ -78,9 +82,13 @@ export function workerBackend(notify: Notify, createWorker: () => Worker = () =>
 				pending.set(command.id, resolve);
 				// Shared memory can be dropped silently (`messageerror`), so it travels alone.
 				if (command.type === 'CALL_METHOD' && carriesSharedMemory(command.args)) return (flush(), post(command));
-				queue.push(command);
-				if (queue.length === 1) queueMicrotask(flush);
+				enqueue(command);
 			});
+
+		const enqueue = (command: Extract<Command, { id: string }>) => {
+			queue.push(command);
+			if (queue.length === 1) queueMicrotask(flush);
+		};
 
 		return {
 			mode: 'worker' as const,
@@ -95,6 +103,18 @@ export function workerBackend(notify: Notify, createWorker: () => Worker = () =>
 			run: (proxyId: string, key: string, fn: string, onEachFrame: boolean) =>
 				request({ type: 'EVAL_FN', proxyId, id: `${++counter}`, key, fn, onEachFrame }),
 			release: (canvasId: string) => post({ type: 'RELEASE', canvasId }),
+			snapshot: (proxyId: string, options: SnapshotOptions) =>
+				request({ type: 'SNAPSHOT', proxyId, id: `${++counter}`, options }) as Captured,
+			record: async (proxyId: string, settings: RecordSettings, { signal, onProgress }: RecordHooks) => {
+				const id = `${++counter}`;
+				const cancel = () => enqueue({ type: 'CANCEL', id });
+				if (onProgress) progress.set(id, onProgress);
+				signal?.addEventListener('abort', cancel, { once: true });
+				const result = await (request({ type: 'RECORD', proxyId, id, settings }) as Captured);
+				progress.delete(id);
+				signal?.removeEventListener('abort', cancel);
+				return result;
+			},
 		};
 	}, OffscreenWebGLError.as('worker'));
 }

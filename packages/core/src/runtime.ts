@@ -4,6 +4,7 @@
  * in a Web Worker (`worker`); `auto` prefers the worker and falls back to the main thread.
  */
 import type { Backend, Notify } from './backends/backend';
+import { parseRecordOptions, parseSnapshotOptions, type RecordOptions, type RecordProgress, type SnapshotOptions } from './capture/options';
 import { mainThreadBackend } from './backends/main-thread';
 import { workerBackend } from './backends/worker';
 import type { EngineEvent, EngineInit } from './engine';
@@ -24,6 +25,10 @@ export type SessionMethods = {
 export interface Session extends SessionMethods {
 	readonly id: string;
 	runOnContext<T>(key: string, fn: RunOnWorkerContextFn<T>, onEachFrame?: boolean): Promise<Result<Awaited<T>, OffscreenWebGLError>>;
+	/** The current frame as an image. */
+	snapshot(options?: SnapshotOptions): Promise<Result<Blob, OffscreenWebGLError>>;
+	/** Encodes the output into a WebM or MP4 file, with WebCodecs, wherever the renderer runs. */
+	record(options: RecordOptions): Promise<Result<Blob, OffscreenWebGLError>>;
 	/** Frame-loop errors and context loss/restoration. Errors nobody listens to are logged. */
 	subscribe(listener: (event: SessionEvent) => void): () => void;
 }
@@ -41,6 +46,15 @@ export interface RuntimeOptions {
 }
 
 const destroyed = () => Promise.resolve(err(new OffscreenWebGLError('invalid-state', 'Session was destroyed')));
+
+/** A throwing progress callback must not break the recording or the worker's reply loop. */
+const guard = (onProgress: (progress: RecordProgress) => void) => (progress: RecordProgress) => {
+	try {
+		onProgress(progress);
+	} catch (cause) {
+		console.error('[OffscreenWebGL]', cause);
+	}
+};
 
 export function createRuntime({ mode = 'auto', createWorker }: RuntimeOptions = {}): Runtime {
 	const scheduler = createFrameScheduler();
@@ -100,6 +114,19 @@ export function createRuntime({ mode = 'auto', createWorker }: RuntimeOptions = 
 			id: proxyId,
 			runOnContext: (key: string, fn: RunOnWorkerContextFn, onEachFrame = false) =>
 				alive ? via.run(proxyId, key, fn.toString(), onEachFrame) : destroyed(),
+			snapshot: (options?: SnapshotOptions) => {
+				if (!alive) return destroyed();
+				const parsed = parseSnapshotOptions(options);
+				return isErr(parsed) ? Promise.resolve(parsed) : via.snapshot(proxyId, parsed.value);
+			},
+			record: (options: RecordOptions) => {
+				if (!alive) return destroyed();
+				const parsed = parseRecordOptions(options);
+				if (isErr(parsed)) return Promise.resolve(parsed);
+				const { signal, onProgress } = options;
+				if (signal?.aborted) return Promise.resolve(err(new OffscreenWebGLError('aborted', 'Recording was aborted')));
+				return via.record(proxyId, parsed.value, { signal, onProgress: onProgress && guard(onProgress) });
+			},
 			subscribe: (listener: (event: SessionEvent) => void) => (listeners.add(listener), () => void listeners.delete(listener)),
 			destroy: () => {
 				if (!alive) return Promise.resolve(unit);

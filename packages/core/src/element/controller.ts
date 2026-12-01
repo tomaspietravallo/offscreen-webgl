@@ -6,11 +6,12 @@
  * side effect (resize observer, visibility tracking, uniform stream). Disconnecting closes the
  * connection scope, which tears everything down in reverse order.
  */
+import type { RecordOptions, SnapshotOptions } from '../capture/options';
 import { isDataCloneError, OffscreenWebGLError } from '../errors';
 import type { Runtime, Session } from '../runtime';
 import type { FrameTask } from '../frame-scheduler';
 import { diffUniforms, isEmpty, type UniformRecord } from '../uniforms';
-import { isErr, map, type Result } from '../fx/result';
+import { err, isErr, map, ok, type Result } from '../fx/result';
 import { acquireRelease, createScope, createSerialScope, delay, listen, type Scope, type SerialScope } from '../fx/scope';
 import { startStatsOverlay } from './stats-overlay';
 import {
@@ -56,6 +57,9 @@ export interface Controller {
 	setAttributeUniforms(uniforms: UniformRecord): void;
 	connect(canvas: HTMLCanvasElement): void;
 	disconnect(): void;
+	snapshot(options?: SnapshotOptions): Promise<Result<Blob, OffscreenWebGLError>>;
+	/** Recordings in progress are aborted when the element disconnects. */
+	record(options: RecordOptions): Promise<Result<Blob, OffscreenWebGLError>>;
 }
 
 /** What has been sent to the worker, so updates can be diffed instead of resent. */
@@ -434,6 +438,31 @@ export function createController(options: ControllerOptions): Controller {
 		setState({ loading: false, ready: false });
 	};
 
+	// ── Capture ──
+
+	const readyConnection = (): Result<Connection, OffscreenWebGLError> =>
+		connection && state.ready
+			? ok(connection)
+			: err(new OffscreenWebGLError('invalid-state', 'Nothing is rendering yet; wait for the ready event'));
+
+	const snapshot = (options?: SnapshotOptions) => {
+		const conn = readyConnection();
+		return isErr(conn) ? Promise.resolve(conn) : conn.value.session.snapshot(options);
+	};
+
+	const record = async (options: RecordOptions) => {
+		const conn = readyConnection();
+		if (isErr(conn)) return conn;
+		const scope = conn.value.scope.fork();
+		const abort = new AbortController();
+		scope.add(() => abort.abort());
+		if (options?.signal) listen(scope, options.signal, 'abort', () => abort.abort());
+		if (options?.signal?.aborted) abort.abort();
+		const result = await conn.value.session.record({ ...options, signal: abort.signal });
+		scope.close();
+		return result;
+	};
+
 	return {
 		get state() {
 			return state;
@@ -462,5 +491,7 @@ export function createController(options: ControllerOptions): Controller {
 		},
 		connect,
 		disconnect,
+		snapshot,
+		record,
 	};
 }

@@ -8,6 +8,7 @@ const errorReply = (id: string, cause: unknown): Reply => ({ type: 'ERROR', id, 
 
 export function createWorkerHost(post: (reply: Reply) => void): { dispatch(command: Command): void } {
 	let outbox: Reply[] = [];
+	const recordings = new Map<string, AbortController>();
 
 	// A reply whose value cannot be cloned turns into an error for that call only.
 	const postOne = (reply: Reply) => {
@@ -56,6 +57,24 @@ export function createWorkerHost(post: (reply: Reply) => void): { dispatch(comma
 				return void engine.call(command.proxyId, command.method, command.args).then(answer(command.id));
 			case 'EVAL_FN':
 				return void engine.run(command.proxyId, command.key, command.fn, command.onEachFrame).then(answer(command.id));
+			case 'SNAPSHOT':
+				return void engine.snapshot(command.proxyId, command.options).then(answer(command.id));
+			case 'RECORD': {
+				const { id } = command;
+				const controller = new AbortController();
+				recordings.set(id, controller);
+				return void engine
+					.record(command.proxyId, command.settings, {
+						signal: controller.signal,
+						onProgress: (progress) => send({ type: 'PROGRESS', id, progress }),
+					})
+					.then((result) => {
+						recordings.delete(id);
+						answer(id)(result);
+					});
+			}
+			case 'CANCEL':
+				return recordings.get(command.id)?.abort();
 		}
 	};
 

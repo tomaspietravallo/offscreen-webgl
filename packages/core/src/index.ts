@@ -11,5 +11,6 @@ export type { UniformRecord, UniformValue, WebGLUniformName } from './uniforms';
 export type { ShaderUniformProps, UniformsOfSource } from './uniform-types';
 export { createUniformStream, type UniformStream } from './uniform-stream';
 export { OffscreenWebGLError, type OffscreenWebGLErrorKind } from './errors';
+export type { RecordFormat, RecordMode, RecordOptions, RecordProgress, SnapshotOptions, SnapshotType } from './capture/options';
 export { DEFAULT_FS_SHADER, DEFAULT_VS_SHADER } from './defaults';
 export { Result, pipe } from './fx';

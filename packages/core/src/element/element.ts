@@ -3,7 +3,9 @@
  * controller. It is created inside a factory so importing this module never touches `HTMLElement`
  * (SSR-safe, no side effects).
  */
+import type { RecordOptions, SnapshotOptions } from '../capture/options';
 import type { OffscreenWebGLError } from '../errors';
+import type { Result } from '../fx/result';
 import { getDefaultRuntime, type Runtime } from '../runtime';
 import { isUniformName, parseUniformAttribute, type UniformRecord } from '../uniforms';
 import { defaultConfig, type OffscreenWebGLConfig } from './config';
@@ -24,6 +26,10 @@ export interface OffscreenWebGLElement extends HTMLElement, OffscreenWebGLConfig
 	readonly state: ViewState;
 	/** Sets several properties at once: one diff and one update instead of one per property. */
 	configure(patch: Partial<OffscreenWebGLConfig>): void;
+	/** The current frame as an image. Fails with `invalid-state` until the element is ready. */
+	snapshot(options?: SnapshotOptions): Promise<Result<Blob, OffscreenWebGLError>>;
+	/** Encodes the output into a WebM or MP4 file. Aborted when the element disconnects. */
+	record(options: RecordOptions): Promise<Result<Blob, OffscreenWebGLError>>;
 	addEventListener<K extends keyof OffscreenWebGLEventMap>(
 		type: K,
 		listener: (this: OffscreenWebGLElement, event: OffscreenWebGLEventMap[K]) => unknown,
@@ -101,6 +107,14 @@ export function createOffscreenWebGLElement(): OffscreenWebGLElementConstructor 
 
 		configure(patch: Partial<OffscreenWebGLConfig>) {
 			this.controller.update(patch);
+		}
+
+		snapshot(options?: SnapshotOptions) {
+			return this.controller.snapshot(options);
+		}
+
+		record(options: RecordOptions) {
+			return this.controller.record(options);
 		}
 
 		connectedCallback() {

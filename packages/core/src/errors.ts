@@ -23,7 +23,11 @@ export type OffscreenWebGLErrorKind =
 	/** An operation was attempted in a state where it cannot run (e.g. before a shader exists). */
 	| 'invalid-state'
 	/** Releasing a resource failed. */
-	| 'cleanup';
+	| 'cleanup'
+	/** Encoding a snapshot or a recording failed. */
+	| 'encode'
+	/** The operation was cancelled through its `AbortSignal`. */
+	| 'aborted';
 
 export interface SerializedOffscreenWebGLError {
 	kind: OffscreenWebGLErrorKind;

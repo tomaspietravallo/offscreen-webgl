@@ -118,6 +118,46 @@ describe.each<Exclude<RuntimeMode, 'auto'>>(['worker', 'main-thread'])('runtime 
 });
 
 describe('runtime transport selection', () => {
+	const missingWorker = () => new Worker(new URL('/missing-worker.js', location.href), { type: 'module' });
+	const render = async (session: Session) => {
+		const results = await Promise.all([
+			session.setVertexShader(DEFAULT_VS_SHADER),
+			session.setFragmentShaders([DEFAULT_FS_SHADER]),
+			session.setupWholeScreenQuad(),
+			session.paintCanvas(),
+		]);
+		return results.map((result) => result._tag);
+	};
+
+	it('uses the worker once its script has loaded', async () => {
+		const runtime = createRuntime();
+		const session = getOrThrow(runtime.connect(document.createElement('canvas')));
+		expect(runtime.mode).toBeNull();
+		expect(await render(session)).toEqual(['Ok', 'Ok', 'Ok', 'Ok']);
+		expect(runtime.mode).toBe('worker');
+		await session.destroy();
+	});
+
+	it('falls back to the main thread, keeping queued calls, when the worker script fails to load', async () => {
+		const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const runtime = createRuntime({ createWorker: missingWorker });
+		const canvas = document.createElement('canvas');
+		const session = getOrThrow(runtime.connect(canvas));
+		expect(await render(session)).toEqual(['Ok', 'Ok', 'Ok', 'Ok']);
+		expect(runtime.mode).toBe('main-thread');
+		// The canvas was never transferred, so the main thread could draw into it.
+		expect(canvas.getContext('2d')).not.toBeNull();
+		expect(consoleError).not.toHaveBeenCalled();
+		await session.destroy();
+		consoleError.mockRestore();
+	});
+
+	it('reports a worker that fails to load when worker mode is forced', async () => {
+		const runtime = createRuntime({ mode: 'worker', createWorker: missingWorker });
+		const session = getOrThrow(runtime.connect(document.createElement('canvas')));
+		expect(errorOf(await session.paintCanvas())).toMatchObject({ kind: 'worker' });
+	});
+
 	it('falls back to the main thread when the worker cannot be created', () => {
 		const runtime = createRuntime({
 			createWorker: () => {

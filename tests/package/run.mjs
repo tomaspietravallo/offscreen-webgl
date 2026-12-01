@@ -22,6 +22,8 @@ const expected = [
 ];
 
 const STRICT_CSP = "script-src 'self'; worker-src 'self'";
+/** Strings only the capture module contains (the WebM codec id and the MP4 decoder config box). */
+const CAPTURE_MARKER = /V_VP9|avcC/;
 
 const cases = {
 	'client-esm': async () => {
@@ -91,11 +93,39 @@ const cases = {
 			);
 		}
 		const script = await bundle('src/element-client.js', 'esm', /node_modules\/@offscreen-webgl\/core\/dist\/index\.es\.js$/);
+		assert.doesNotMatch(script, CAPTURE_MARKER, 'apps that do not import @offscreen-webgl/core/capture must not bundle it');
 		await serve(
 			() => markup,
 			script,
 			'module',
 			(url) => checkPage('custom element', url)
+		);
+	},
+	// Vite builds workers as IIFE by default: the worker must not need code splitting, and its capture
+	// module must be copied as an asset.
+	'capture-vite': async () => {
+		const outDir = resolve(fixture, 'node_modules/.dist-capture');
+		await build({
+			root: fixture,
+			cacheDir,
+			logLevel: 'error',
+			build: { outDir, emptyOutDir: true, rollupOptions: { input: resolve(fixture, 'capture.html') } },
+		});
+		const server = await preview({ root: fixture, cacheDir, logLevel: 'error', build: { outDir }, preview: { port: 0 } });
+		try {
+			await checkCapture(new URL('capture.html', server.resolvedUrls.local[0]).href);
+		} finally {
+			await server.close();
+		}
+	},
+	'capture-esm': async () => {
+		const { markup } = await import(pathToFileURL(resolve(fixture, 'src/element.js')).href);
+		const script = await bundle('src/capture-client.js', 'esm', /node_modules\/@offscreen-webgl\/core\/dist\/capture\.es\.js$/);
+		await serve(
+			() => markup,
+			script,
+			'module',
+			(url) => checkCapture(url)
 		);
 	},
 	'ssr-cjs': async () => {
@@ -199,9 +229,9 @@ async function serve(render, script, type, run) {
 	const page = `<!doctype html><html><head><meta charset="utf-8"><link rel="icon" href="data:,"></head><body><div id="root">${html}</div><script ${type === 'module' ? 'type="module" ' : ''}src="/app.js"></script></body></html>`;
 	const server = createHttpServer((request, response) => {
 		if (request.url === '/app.js') response.writeHead(200, { 'content-type': 'text/javascript' }).end(script);
-		// esbuild does not bundle workers: serve the core's worker next to the bundle, as an app would.
-		else if (request.url === '/worker.js')
-			readFile(join(installed('core'), 'dist/worker.js')).then((worker) =>
+		// esbuild does not bundle workers: serve the core's worker files next to the bundle, as an app would.
+		else if (/^\/worker(-capture)?\.js$/.test(request.url))
+			readFile(join(installed('core'), 'dist', request.url)).then((worker) =>
 				response.writeHead(200, { 'content-type': 'text/javascript' }).end(worker)
 			);
 		// No `blob:`, `data:` or `unsafe-eval`: the worker must load as a same-origin file.
@@ -214,6 +244,30 @@ async function serve(render, script, type, run) {
 		await run(`http://127.0.0.1:${server.address().port}/`);
 	} finally {
 		await new Promise((closed) => server.close(closed));
+	}
+}
+
+/** The capture fixture records in the worker, which loads its capture chunk on demand. */
+async function checkCapture(url) {
+	const page = await browser.newPage();
+	const problems = [];
+	const requests = [];
+	page.on('pageerror', (error) => problems.push(`page error: ${error.message}`));
+	page.on('console', (message) => message.type() === 'error' && problems.push(`console error: ${message.text()}`));
+	page.on('requestfailed', (request) => problems.push(`request failed: ${request.url()}`));
+	page.on('requestfinished', (request) => requests.push(new URL(request.url()).pathname));
+	try {
+		await page.goto(url);
+		const capture = await page.waitForFunction(() => document.body.dataset.capture, null, { timeout: 15000 });
+		assert.deepEqual(problems, [], `${current}: ${problems.join('\n')}`);
+		assert.deepEqual(JSON.parse(await capture.jsonValue()), ['image/png', 'video/webm'], `${current}: capture results`);
+		assert.ok(
+			requests.some((path) => /\/worker-capture[-\w]*\.js$/.test(path)),
+			`${current}: the worker must load its capture module (requested ${requests.join(', ')})`
+		);
+		console.log(`${current}: ok`);
+	} finally {
+		await page.close();
 	}
 }
 

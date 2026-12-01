@@ -107,8 +107,9 @@ You can also load a shader with `fragmentShaderURL`. URL paths beginning with `/
 | Prop                    | Type                                   | Default / purpose                                                          |
 | ----------------------- | -------------------------------------- | -------------------------------------------------------------------------- |
 | `fragmentShader`        | `string \| string[][]`                 | Built-in UV gradient; inline fragment source or shader groups.             |
+| `webgl2`                | `boolean`                              | Default `false`; render with WebGL2. See [WebGL2](#webgl2).                |
 | `fragmentShaderURL`     | `string \| string[][]`                 | Fetch fragment source from URL(s); takes precedence over inline source.    |
-| `vertexShader`          | `string`                               | Built-in passthrough vertex shader.                                        |
+| `vertexShader`          | `string`                               | Built-in passthrough matching each fragment shader's GLSL version.         |
 | `vertexShaderURL`       | `string`                               | Fetch vertex source; takes precedence over inline source.                  |
 | `refreshRate`           | `number`                               | Render loop frequency in frames per second; default `30`.                  |
 | `disableResizeObserver` | `boolean`                              | Default `false`; disables automatic canvas resizing.                       |
@@ -118,7 +119,7 @@ You can also load a shader with `fragmentShaderURL`. URL paths beginning with `/
 | `onReady`               | `() => void`                           | Called when the first frame is painted and after a WebGL context restore.  |
 | `runtime`               | `Runtime`                              | Render with `createRuntime({ mode })`; defaults to the shared runtime.     |
 | `stats`                 | `boolean`                              | Development only: overlay with frame rate, paint time, mode and size.      |
-| `u_<name>`              | `number \| number[]`                   | Float or float vector uniform.                                             |
+| `u_<name>`              | `number \| boolean \| array`           | Uniform of any non-sampler type; see [Uniforms](#uniforms).                |
 | `f_<name>`              | function                               | Run a callback in the worker; names containing `each` run every frame.     |
 
 </div>
@@ -156,7 +157,19 @@ const colorShader = `
 <OffscreenWebGL fragmentShader={colorShader} u_colour={[1, 0.4, 0.2]} u_opacity={0.8} />;
 ```
 
-Inference supports `float`, `vec2`, `vec3`, and `vec4`, optional precision qualifiers, comma-separated declarations and comments. It combines the vertex shader and all literal fragment groups. Uniforms must start with `u_`. Source that is dynamic, fetched from a URL, exceeding the bounded parser budget (up to about 4,096 characters or 128 comment/declaration scan steps), contains a preprocessor directive or uses unsupported declarations (such as arrays, matrices, samplers or structs) falls back to broad `u_*` props; these cases do not get source-based type checking. Only float and float-vector values are supported by the renderer. Shader compilation and linking are still checked at runtime.
+The renderer uploads each uniform with the call that matches its declared type, so every non-sampler type works:
+
+| GLSL type                               | Value                                                                            |
+| --------------------------------------- | -------------------------------------------------------------------------------- |
+| `float`, `int`, `uint`                  | `number`                                                                         |
+| `bool`                                  | `boolean` or `number` (sent as 0 or 1)                                           |
+| `vecN`, `ivecN`, `uvecN`, `bvecN`       | tuple of N numbers (booleans for `bvecN`)                                        |
+| `mat2`, `mat3`, `mat4`, `matCxR`        | flat, column-major tuple of 4, 9, 16 or C×R numbers                              |
+| arrays, e.g. `uniform vec3 u_colors[4]` | flat array, e.g. `[r0, g0, b0, r1, g1, b1]`; may be shorter than the declaration |
+
+`uint`, `uvecN` and non-square matrices need [WebGL2](#webgl2). Values whose length does not fit the declaration are ignored. Booleans also work in `u_*` attributes (`u_enabled="true"`), and matrices and arrays use the same comma- or space-separated form as vectors.
+
+Inference supports all of these types, optional precision qualifiers, comma-separated declarations, comments and a leading `#version` line. It combines the vertex shader and all literal fragment groups. Uniforms must start with `u_`. Source that is dynamic, fetched from a URL, exceeding the bounded parser budget (up to about 4,096 characters or 128 comment/declaration scan steps), contains any other preprocessor directive or uses unsupported declarations (such as samplers, structs or uniform blocks) falls back to broad `u_*` props; these cases do not get source-based type checking. Shader compilation and linking are still checked at runtime.
 
 ### Streaming mouse and scroll input
 
@@ -196,7 +209,7 @@ export function MouseShader() {
 }
 ```
 
-Use `stream.set('u_scroll', progress)` for normalized scroll progress, or `stream.update({ u_mouse: [x, y], u_scroll: progress })` to publish a complete update. Updates with unchanged values are ignored. Stream values accept numbers and vectors of one to four numbers, as arrays or typed arrays such as `Float32Array`. Names and vector lengths are typed from the initial values, so `set` and `update` reject unknown names and wrong shapes at compile time, and throw at runtime. The managed `u_resolution` uniform cannot be streamed. Use a new stream to change the layout. Stream layouts are not checked against the shader source.
+Use `stream.set('u_scroll', progress)` for normalized scroll progress, or `stream.update({ u_mouse: [x, y], u_scroll: progress })` to publish a complete update. Updates with unchanged values are ignored. Stream values accept numbers, booleans (stored as 0 or 1) and non-empty arrays, so vectors, matrices and uniform arrays can be streamed, as arrays or typed arrays such as `Float32Array`. Names and vector lengths are typed from the initial values, so `set` and `update` reject unknown names and wrong shapes at compile time, and throw at runtime. The managed `u_resolution` uniform cannot be streamed. Use a new stream to change the layout. Stream layouts are not checked against the shader source.
 
 When `crossOriginIsolated` is `true` and `SharedArrayBuffer` is available, the component sends the buffer to the worker once when attaching the stream; changing `refreshRate` does not reattach it. Subsequent updates write shared memory without `postMessage`. The worker only uploads uniforms whose values changed. The worker samples complete snapshots on its frame loop and repaints changed streams at `refreshRate`, even without a worker callback. Intermediate updates can be skipped; streams represent the latest state, not an event queue. Atomic versioning prevents partially written vectors or multi-uniform updates from being applied. Existing worker callbacks see the sampled values before running, and can still call `paintCanvas()`.
 
@@ -238,7 +251,7 @@ Callbacks receive the manager, frame count, and elapsed time in milliseconds. Ca
 
 ## Multi-pass rendering
 
-Pass nested arrays to `fragmentShader` or `fragmentShaderURL` to configure shader groups. Shaders within a group ping-pong through framebuffer objects; the final group renders to the canvas. All passes share the vertex shader.
+Pass nested arrays to `fragmentShader` or `fragmentShaderURL` to configure shader groups. Shaders within a group ping-pong through framebuffer objects; the final group renders to the canvas. A custom vertex shader is shared by all passes; without one, each pass gets the built-in vertex shader for its GLSL version. The previous pass is available as `uniform sampler2D u_buffer0` (`texture2D` in GLSL ES 1.00, `texture` in ES 3.00).
 
 ```tsx
 <OffscreenWebGL fragmentShader={[[firstPass, secondPass], [finalPass]]} />
@@ -246,8 +259,36 @@ Pass nested arrays to `fragmentShader` or `fragmentShaderURL` to configure shade
 
 </section>
 
-<section id="errors">
+<section id="webgl2">
 <div className="section-number">08</div>
+
+## WebGL2 and GLSL ES 3.00
+
+Set `webgl2` to render with a WebGL2 context, which accepts GLSL ES 3.00 shaders (`#version 300 es`) as well as ES 1.00 ones. WebGL1 stays the default. On the custom element, use the `webgl2` property or a boolean `webgl2` attribute.
+
+```tsx
+const shader = `#version 300 es
+  precision highp float;
+  uniform vec2 u_resolution;
+  uniform mat2 u_rotation;
+  out vec4 color;
+  void main() {
+    vec2 uv = u_rotation * (gl_FragCoord.xy / u_resolution - 0.5) + 0.5;
+    color = vec4(uv, 0.0, 1.0);
+  }
+`;
+
+<OffscreenWebGL webgl2 fragmentShader={shader} u_rotation={[0, 1, -1, 0]} />;
+```
+
+`#version 300 es` must be the first line of the shader; only comments and whitespace may come before it. Without a `vertexShader`, each pass gets the built-in vertex shader whose version matches its fragment shader, so ES 1.00 and ES 3.00 passes can be mixed. Under `webgl2`, the built-in fragment shader is ES 3.00 too. A custom vertex shader must use the same version as the fragment shaders it is linked with. The defaults are exported as `DEFAULT_VS_SHADER_ES300` and `DEFAULT_FS_SHADER_ES300`.
+
+WebGL1 and WebGL2 components share a runtime: each context type gets its own shared context, created when the first component needs it. Changing `webgl2` restarts the component's renderer on the same canvas. Where WebGL2 is unavailable, the component fails with an `unsupported` error and does not fall back to WebGL1. `manager.getGLContext()` returns a `WebGL2RenderingContext` in worker callbacks of WebGL2 components, and `manager.surface.webgl2` tells the two apart.
+
+</section>
+
+<section id="errors">
+<div className="section-number">09</div>
 
 ## Errors
 
@@ -270,7 +311,7 @@ Compile, link, fetch and unsupported errors during setup stop the component from
 </section>
 
 <section id="limitations">
-<div className="section-number">09</div>
+<div className="section-number">10</div>
 
 ## Limitations
 
@@ -288,7 +329,7 @@ Compile, link, fetch and unsupported errors during setup stop the component from
 </section>
 
 <section id="versions">
-<div className="section-number">10</div>
+<div className="section-number">11</div>
 
 ## Versions and releases
 

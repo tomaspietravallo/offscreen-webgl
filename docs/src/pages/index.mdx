@@ -107,7 +107,7 @@ You can also load a shader with `fragmentShaderURL`. URL paths beginning with `/
 | Prop                    | Type                                   | Default / purpose                                                          |
 | ----------------------- | -------------------------------------- | -------------------------------------------------------------------------- |
 | `fragmentShader`        | `string \| string[][]`                 | Built-in UV gradient; inline fragment source or shader groups.             |
-| `webgl2`                | `boolean`                              | Default `true`; `false` renders with WebGL1. See [WebGL2](#webgl2).        |
+| `webgl2`                | `boolean`                              | Default `true`, so shaders can use `#version 300 es`; `false` uses WebGL1. |
 | `fragmentShaderURL`     | `string \| string[][]`                 | Fetch fragment source from URL(s); takes precedence over inline source.    |
 | `vertexShader`          | `string`                               | Built-in passthrough matching each fragment shader's GLSL version.         |
 | `vertexShaderURL`       | `string`                               | Fetch vertex source; takes precedence over inline source.                  |
@@ -167,7 +167,7 @@ The renderer uploads each uniform with the call that matches its declared type, 
 | `mat2`, `mat3`, `mat4`, `matCxR`        | flat, column-major tuple of 4, 9, 16 or C×R numbers                              |
 | arrays, e.g. `uniform vec3 u_colors[4]` | flat array, e.g. `[r0, g0, b0, r1, g1, b1]`; may be shorter than the declaration |
 
-`uint`, `uvecN` and non-square matrices need [WebGL2](#webgl2). Values whose length does not fit the declaration are ignored. Booleans also work in `u_*` attributes (`u_enabled="true"`), and matrices and arrays use the same comma- or space-separated form as vectors.
+`uint`, `uvecN` and non-square matrices need WebGL2. Values whose length does not fit the declaration are ignored. Booleans also work in `u_*` attributes (`u_enabled="true"`), and matrices and arrays use the same comma- or space-separated form as vectors.
 
 Inference supports all of these types, optional precision qualifiers, comma-separated declarations, comments and a leading `#version` line. It combines the vertex shader and all literal fragment groups. Uniforms must start with `u_`. Source that is dynamic, fetched from a URL, exceeding the bounded parser budget (up to about 4,096 characters or 128 comment/declaration scan steps), contains any other preprocessor directive or uses unsupported declarations (such as samplers, structs or uniform blocks) falls back to broad `u_*` props; these cases do not get source-based type checking. Shader compilation and linking are still checked at runtime.
 
@@ -259,34 +259,8 @@ Pass nested arrays to `fragmentShader` or `fragmentShaderURL` to configure shade
 
 </section>
 
-<section id="webgl2">
-<div className="section-number">08</div>
-
-## WebGL2 and GLSL ES 3.00
-
-Components render with WebGL2, so shaders can use GLSL ES 3.00 (`#version 300 es`) as well as ES 1.00. Set `webgl2={false}` (or `webgl2="false"` on the element) to use WebGL1. Where WebGL2 is unavailable, components fail with an `unsupported` error.
-
-```tsx
-const shader = `#version 300 es
-  precision highp float;
-  uniform vec2 u_resolution;
-  uniform mat2 u_rotation;
-  out vec4 color;
-  void main() {
-    vec2 uv = u_rotation * (gl_FragCoord.xy / u_resolution - 0.5) + 0.5;
-    color = vec4(uv, 0.0, 1.0);
-  }
-`;
-
-<OffscreenWebGL fragmentShader={shader} u_rotation={[0, 1, -1, 0]} />;
-```
-
-`#version 300 es` must be the first line of the shader; only comments and whitespace may come before it. Without a `vertexShader`, each pass gets a built-in vertex shader of the same GLSL version, so ES 1.00 and ES 3.00 passes can be mixed.
-
-</section>
-
 <section id="errors">
-<div className="section-number">09</div>
+<div className="section-number">08</div>
 
 ## Errors
 
@@ -309,7 +283,7 @@ Compile, link, fetch and unsupported errors during setup stop the component from
 </section>
 
 <section id="limitations">
-<div className="section-number">10</div>
+<div className="section-number">09</div>
 
 ## Limitations
 
@@ -327,7 +301,7 @@ Compile, link, fetch and unsupported errors during setup stop the component from
 </section>
 
 <section id="versions">
-<div className="section-number">11</div>
+<div className="section-number">10</div>
 
 ## Versions and releases
 

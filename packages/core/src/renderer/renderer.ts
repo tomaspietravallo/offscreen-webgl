@@ -5,6 +5,7 @@
  *
  * The returned object is the `manager` handed to user `f_*` callbacks, so its methods are public API.
  */
+import { defaultVertexShaderFor } from '../defaults';
 import { OffscreenWebGLError, shaderLabel, type ShaderDetails, type ShaderStage } from '../errors';
 import { createFrameScheduler, type FrameScheduler, type FrameTask } from '../frame-scheduler';
 import { createUniformStreamReader, type SharedUniformStream } from '../uniform-stream';
@@ -36,7 +37,8 @@ type Outcome = Result<void, OffscreenWebGLError>;
 export interface WebGLManager {
 	/** The shared surface this renderer draws into. */
 	readonly surface: Surface;
-	setVertexShader(source: string): Outcome;
+	/** `null` uses the default vertex shader matching each fragment shader's GLSL version. */
+	setVertexShader(source: string | null): Outcome;
 	setFragmentShaders(sources: string[]): Outcome;
 	setFragmentShaderGroups(groups: string[][]): Outcome;
 	setRemoteVertexShader(url: string): Promise<Outcome>;
@@ -146,7 +148,9 @@ interface Compiled {
 	readonly programs: WebGLProgram[][];
 }
 
-function compileGroups(gl: GL, vertex: WebGLShader, sources: string[][], urls?: string[][]): Result<Compiled, OffscreenWebGLError> {
+type VertexFor = (fragment: string) => Result<WebGLShader, OffscreenWebGLError>;
+
+function compileGroups(gl: GL, vertexFor: VertexFor, sources: string[][], urls?: string[][]): Result<Compiled, OffscreenWebGLError> {
 	const multipass = isMultipass(sources);
 	const shaders: WebGLShader[][] = [];
 	const programs: WebGLProgram[][] = [];
@@ -162,7 +166,9 @@ function compileGroups(gl: GL, vertex: WebGLShader, sources: string[][], urls?: 
 			const shader = compileShader(gl, gl.FRAGMENT_SHADER, sources[group][pass], details);
 			if (isErr(shader)) return (release(), shader);
 			shaders[group].push(shader.value);
-			const program = linkProgram(gl, vertex, shader.value, details);
+			const vertex = vertexFor(sources[group][pass]);
+			if (isErr(vertex)) return (release(), vertex);
+			const program = linkProgram(gl, vertex.value, shader.value, details);
 			if (isErr(program)) return (release(), program);
 			programs[group].push(program.value);
 		}
@@ -173,13 +179,15 @@ function compileGroups(gl: GL, vertex: WebGLShader, sources: string[][], urls?: 
 // ── State ────────────────────────────────────────────────────────────────────
 
 interface Sources {
-	vertex: { source: string; url?: string } | null;
+	/** A `null` source stands for the default vertex shader of each fragment's GLSL version. */
+	vertex: { source: string | null; url?: string } | null;
 	fragment: { sources: string[][]; urls?: string[][] } | null;
 }
 
 /** GPU handles. All of them become invalid together when the context is lost. */
 interface Gpu {
-	vertex: WebGLShader | null;
+	/** Compiled vertex shaders by source: the user's, or the defaults the fragments needed. */
+	vertices: Map<string, WebGLShader>;
 	compiled: Compiled | null;
 	quads: Map<WebGLProgram, WebGLBuffer>;
 	framebuffers: readonly [Framebuffer, Framebuffer] | null;
@@ -189,7 +197,7 @@ interface Gpu {
 }
 
 const emptyGpu = (): Gpu => ({
-	vertex: null,
+	vertices: new Map(),
 	compiled: null,
 	quads: new Map(),
 	framebuffers: null,
@@ -247,22 +255,29 @@ export function createRenderer(surface: Surface, options: RendererOptions = {}):
 		quadRequested = false;
 	};
 
-	const applyVertexShader = (source: string, url?: string): Outcome => {
+	const releaseVertices = () => gpu.vertices.forEach((shader) => gl.deleteShader(shader));
+
+	const applyVertexShader = (source: string | null, url?: string): Outcome => {
 		if (!isLost()) {
-			const shader = compileShader(gl, gl.VERTEX_SHADER, source, url ? { url } : {});
-			if (isErr(shader)) return shader;
-			if (gpu.vertex) gl.deleteShader(gpu.vertex);
-			gpu = { ...gpu, vertex: shader.value };
+			// A user shader is compiled right away so its errors surface here; defaults compile on demand.
+			const shader = source === null ? null : compileShader(gl, gl.VERTEX_SHADER, source, url ? { url } : {});
+			if (shader && isErr(shader)) return shader;
+			releaseVertices();
+			gpu = { ...gpu, vertices: new Map(shader ? [[source!, shader.value]] : []) };
 		}
 		sources = { ...sources, vertex: { source, url } };
 		return unit;
 	};
 
-	const ensureVertexShader = (): Result<WebGLShader, OffscreenWebGLError> => {
-		if (gpu.vertex) return ok(gpu.vertex);
+	const vertexFor: VertexFor = (fragment) => {
 		if (!sources.vertex) return invalidState('Vertex shader is required');
-		const result = applyVertexShader(sources.vertex.source, sources.vertex.url);
-		return isErr(result) ? result : gpu.vertex ? ok(gpu.vertex) : invalidState('Vertex shader is unavailable');
+		const { url } = sources.vertex;
+		const source = sources.vertex.source ?? defaultVertexShaderFor(fragment);
+		const cached = gpu.vertices.get(source);
+		if (cached) return ok(cached);
+		const shader = compileShader(gl, gl.VERTEX_SHADER, source, url ? { url } : {});
+		if (!isErr(shader)) gpu.vertices.set(source, shader.value);
+		return shader;
 	};
 
 	const applyFragmentShaderGroups = (groups: string[][], urls?: string[][]): Outcome => {
@@ -270,9 +285,7 @@ export function createRenderer(surface: Surface, options: RendererOptions = {}):
 		if (!groups.length || groups.some((group) => !group.length)) return invalidInput('Shader groups cannot be empty');
 		let compiled: Compiled | null = null;
 		if (!isLost()) {
-			const vertex = ensureVertexShader();
-			if (isErr(vertex)) return vertex;
-			const result = compileGroups(gl, vertex.value, groups, urls);
+			const result = compileGroups(gl, vertexFor, groups, urls);
 			if (isErr(result)) return result;
 			compiled = result.value;
 		}
@@ -562,7 +575,7 @@ export function createRenderer(surface: Surface, options: RendererOptions = {}):
 			if (lost) return unit;
 			try {
 				releasePrograms();
-				if (gpu.vertex) gl.deleteShader(gpu.vertex);
+				releaseVertices();
 				gpu.framebuffers?.forEach((target) => destroyFramebuffer(gl, target));
 				gpu = emptyGpu();
 				return unit;

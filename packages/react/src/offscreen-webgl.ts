@@ -27,6 +27,8 @@ export interface OffscreenWebGLProps<V, F, VURL, FURL> {
 	vertexShaderURL?: VURL;
 	fragmentShader?: F;
 	fragmentShaderURL?: FURL;
+	/** Render with WebGL2 and allow GLSL ES 3.00 (`#version 300 es`) shaders. */
+	webgl2?: boolean;
 	refreshRate?: number;
 	disableResizeObserver?: boolean;
 	uniformStream?: UniformStream;
@@ -71,6 +73,7 @@ export function OffscreenWebGL<
 		vertexShaderURL,
 		fragmentShader,
 		fragmentShaderURL,
+		webgl2,
 		refreshRate,
 		disableResizeObserver,
 		uniformStream,
@@ -125,6 +128,7 @@ export function OffscreenWebGL<
 			vertexShaderURL,
 			fragmentShader,
 			fragmentShaderURL,
+			webgl2,
 			refreshRate,
 			disableResizeObserver,
 			pauseWhenHidden,

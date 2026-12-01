@@ -50,6 +50,7 @@ const ATTRIBUTES: Record<string, (value: string | null) => Partial<OffscreenWebG
 	'vertex-shader-url': (value) => ({ vertexShaderURL: value ?? undefined }),
 	'fragment-shader': (value) => ({ fragmentShader: value ?? undefined }),
 	'fragment-shader-url': (value) => ({ fragmentShaderURL: value ?? undefined }),
+	webgl2: (value) => ({ webgl2: value !== null && value !== 'false' }),
 	'refresh-rate': (value) => ({ refreshRate: readNumber(value, defaultConfig.refreshRate) }),
 	'disable-resize-observer': (value) => ({ disableResizeObserver: value !== null && value !== 'false' }),
 	'pause-when-hidden': (value) => ({ pauseWhenHidden: value === null || value !== 'false' }),

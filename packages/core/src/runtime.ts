@@ -28,10 +28,15 @@ export interface Session extends SessionMethods {
 	subscribe(listener: (event: SessionEvent) => void): () => void;
 }
 
+export interface ConnectOptions {
+	/** Render with WebGL2. The session fails with `unsupported` where WebGL2 is unavailable. */
+	webgl2?: boolean;
+}
+
 export interface Runtime {
 	readonly mode: Exclude<RuntimeMode, 'auto'> | null;
 	prewarm(): Result<void, OffscreenWebGLError>;
-	connect(canvas: HTMLCanvasElement): Result<Session, OffscreenWebGLError>;
+	connect(canvas: HTMLCanvasElement, options?: ConnectOptions): Result<Session, OffscreenWebGLError>;
 	readonly scheduler: FrameScheduler;
 }
 
@@ -82,7 +87,7 @@ export function createRuntime({ mode = 'auto', createWorker }: RuntimeOptions = 
 	};
 
 	// The worker takes control of a canvas once; on the main thread the engine draws into it directly.
-	const attach = (via: Backend, canvas: HTMLCanvasElement, proxyId: string): Result<void, OffscreenWebGLError> => {
+	const attach = (via: Backend, canvas: HTMLCanvasElement, proxyId: string, webgl2: boolean): Result<void, OffscreenWebGLError> => {
 		let canvasId = canvasIds.get(canvas);
 		let output: EngineInit['output'];
 		if (!canvasId) {
@@ -95,10 +100,10 @@ export function createRuntime({ mode = 'auto', createWorker }: RuntimeOptions = 
 			canvasIds.set(canvas, (canvasId = `canvas-${++counter}`));
 			released?.register(canvas, canvasId);
 		}
-		return via.init({ proxyId, canvasId, output, width: canvas.width, height: canvas.height });
+		return via.init({ proxyId, canvasId, output, width: canvas.width, height: canvas.height, webgl2 });
 	};
 
-	const connect = (canvas: HTMLCanvasElement): Result<Session, OffscreenWebGLError> => {
+	const connect = (canvas: HTMLCanvasElement, { webgl2 = false }: ConnectOptions = {}): Result<Session, OffscreenWebGLError> => {
 		const started = start();
 		if (isErr(started)) return started;
 		const proxyId = `session-${++counter}`;
@@ -109,12 +114,12 @@ export function createRuntime({ mode = 'auto', createWorker }: RuntimeOptions = 
 		if (started.value instanceof Promise) {
 			waiting = started.value.then((chosen) => {
 				if (isErr(chosen)) return chosen;
-				const attached = attach(chosen.value, canvas, proxyId);
+				const attached = attach(chosen.value, canvas, proxyId, webgl2);
 				if (isErr(attached)) return attached;
 				return ok((via = chosen.value));
 			});
 		} else {
-			const attached = attach(started.value, canvas, proxyId);
+			const attached = attach(started.value, canvas, proxyId, webgl2);
 			if (isErr(attached)) return attached;
 			via = started.value;
 		}

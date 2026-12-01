@@ -24,6 +24,8 @@ export interface SurfaceClaim {
 export interface Surface {
 	readonly canvas: SurfaceCanvas;
 	readonly gl: GL;
+	/** Whether `gl` is a WebGL2 context. */
+	readonly webgl2: boolean;
 	/** Number of renderers currently attached to this surface. */
 	readonly renderers: number;
 	claim(demand: SurfaceDemand): SurfaceClaim;
@@ -44,9 +46,9 @@ export function fitSize(current: Size, demands: Iterable<SurfaceDemand>): Size |
 	return null;
 }
 
-export function createSurface(canvas: SurfaceCanvas): Result<Surface, OffscreenWebGLError> {
-	const gl = (canvas as HTMLCanvasElement).getContext('webgl');
-	if (!gl) return err(new OffscreenWebGLError('unsupported', 'WebGL is not supported'));
+export function createSurface(canvas: SurfaceCanvas, { webgl2 = false }: { webgl2?: boolean } = {}): Result<Surface, OffscreenWebGLError> {
+	const gl = (canvas as HTMLCanvasElement).getContext(webgl2 ? 'webgl2' : 'webgl') as GL | null;
+	if (!gl) return err(new OffscreenWebGLError('unsupported', webgl2 ? 'WebGL2 is not supported' : 'WebGL is not supported'));
 
 	const demands = new Map<SurfaceClaim, SurfaceDemand>();
 
@@ -60,6 +62,7 @@ export function createSurface(canvas: SurfaceCanvas): Result<Surface, OffscreenW
 	return ok({
 		canvas,
 		gl,
+		webgl2,
 		get renderers() {
 			return demands.size;
 		},

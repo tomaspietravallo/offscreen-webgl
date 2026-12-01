@@ -1,12 +1,13 @@
 /**
- * Owns the renderers that share one WebGL context: runs each session's calls in order, presents
- * painted frames into the session's canvas, and handles context loss. Main-thread sessions call it
+ * Owns the renderers that share a WebGL context (one per context type, created on first use): runs
+ * each session's calls in order, presents painted frames into the session's canvas, and handles
+ * context loss. Main-thread sessions call it
  * directly; in worker mode the worker host feeds it messages.
  */
 import { OffscreenWebGLError } from './errors';
 import { createFrameScheduler } from './frame-scheduler';
 import { createRenderer, isRemoteMethod, type RunOnWorkerContextFn, type WebGLManager } from './renderer/renderer';
-import { createSurface, type SurfaceCanvas } from './renderer/surface';
+import { createSurface, type Surface, type SurfaceCanvas } from './renderer/surface';
 import { err, isErr, isResult, ok, type Result } from './fx/result';
 
 export type EngineEvent = { type: 'error'; error: OffscreenWebGLError } | { type: 'context-restored' };
@@ -17,6 +18,8 @@ export interface EngineInit {
 	output?: OffscreenCanvas | HTMLCanvasElement;
 	width: number;
 	height: number;
+	/** Render into the WebGL2 surface. Fails with `unsupported` where WebGL2 is unavailable. */
+	webgl2?: boolean;
 }
 
 type Outcome = Promise<Result<unknown, OffscreenWebGLError>>;
@@ -61,22 +64,36 @@ export function createEngine({
 	const queues = new Map<string, Promise<unknown>>();
 	const outputs = new Map<string, Output>();
 	const owners = new Map<string, string>();
-	const surface = createSurface(createCanvas());
+	const surfaces = new Map<boolean, Result<Surface, OffscreenWebGLError>>();
 
-	if (!isErr(surface)) {
+	const onSurface = (surface: Surface, fn: (renderer: WebGLManager, proxyId: string) => void) =>
+		renderers.forEach((renderer, proxyId) => renderer.surface === surface && fn(renderer, proxyId));
+
+	const createSurfaceFor = (webgl2: boolean): Result<Surface, OffscreenWebGLError> => {
+		const surface = createSurface(createCanvas(), { webgl2 });
+		if (isErr(surface)) return surface;
 		const canvas: EventTarget = surface.value.canvas;
 		canvas.addEventListener('webglcontextlost', (event) => {
 			event.preventDefault();
 			const error = new OffscreenWebGLError('context-lost', 'The WebGL context was lost');
-			renderers.forEach((_, proxyId) => onEvent(proxyId, { type: 'error', error }));
+			onSurface(surface.value, (_, proxyId) => onEvent(proxyId, { type: 'error', error }));
 		});
 		canvas.addEventListener('webglcontextrestored', () =>
-			renderers.forEach((renderer, proxyId) => {
+			onSurface(surface.value, (renderer, proxyId) => {
 				const result = renderer.restoreContext();
 				onEvent(proxyId, isErr(result) ? { type: 'error', error: result.error } : { type: 'context-restored' });
 			})
 		);
-	}
+		return surface;
+	};
+
+	const surfaceFor = (webgl2: boolean): Result<Surface, OffscreenWebGLError> => {
+		const existing = surfaces.get(webgl2);
+		if (existing) return existing;
+		const surface = createSurfaceFor(webgl2);
+		surfaces.set(webgl2, surface);
+		return surface;
+	};
 
 	const enqueue = <A>(proxyId: string, task: () => A | Promise<A>): Promise<A> => {
 		const queued = (queues.get(proxyId) ?? Promise.resolve()).then(task);
@@ -101,6 +118,7 @@ export function createEngine({
 	};
 
 	const init = (init: EngineInit): Result<WebGLManager, OffscreenWebGLError> => {
+		const surface = surfaceFor(!!init.webgl2);
 		if (isErr(surface)) return surface;
 		if (init.output) {
 			const output = (init.output as HTMLCanvasElement).getContext('2d') as Output | null;

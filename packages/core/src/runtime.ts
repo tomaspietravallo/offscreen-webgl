@@ -3,13 +3,14 @@
  * returning a promise of its Result. Behind it, the engine runs either in-process (`main-thread`) or
  * in a Web Worker (`worker`); `auto` prefers the worker and falls back to the main thread.
  */
-import { createEngine, type EngineEvent, type EngineInit } from './engine';
+import type { Backend, Notify } from './backends/backend';
+import { mainThreadBackend } from './backends/main-thread';
+import { workerBackend } from './backends/worker';
+import type { EngineEvent, EngineInit } from './engine';
 import { OffscreenWebGLError } from './errors';
 import { createFrameScheduler, type FrameScheduler } from './frame-scheduler';
-import type { Command, Reply } from './protocol';
 import { isRemoteMethod, type RemoteMethod, type RunOnWorkerContextFn, type WebGLManager } from './renderer/renderer';
 import { err, isErr, ok, tryCatch, unit, type Result } from './fx/result';
-import WebWorker from './worker/webgl.worker?worker&inline';
 
 export type RuntimeMode = 'auto' | 'worker' | 'main-thread';
 
@@ -39,120 +40,9 @@ export interface RuntimeOptions {
 	createWorker?: () => Worker;
 }
 
-type Outcome = Promise<Result<unknown, OffscreenWebGLError>>;
-
-interface Backend {
-	readonly mode: Exclude<RuntimeMode, 'auto'>;
-	init(init: EngineInit): Result<void, OffscreenWebGLError>;
-	call(proxyId: string, method: string, args: unknown[]): Outcome;
-	run(proxyId: string, key: string, source: string, onEachFrame: boolean): Outcome;
-	release(canvasId: string): void;
-}
-
-type Notify = (proxyId: string | null, event: SessionEvent) => void;
-
-export const supportsWorkerRendering = (): boolean =>
-	typeof Worker !== 'undefined' &&
-	typeof OffscreenCanvas !== 'undefined' &&
-	typeof HTMLCanvasElement !== 'undefined' &&
-	typeof HTMLCanvasElement.prototype.transferControlToOffscreen === 'function';
-
-function mainThreadBackend(notify: Notify): Result<Backend, OffscreenWebGLError> {
-	if (typeof document === 'undefined') return err(new OffscreenWebGLError('unsupported', 'Rendering requires a DOM'));
-	const engine = createEngine({ onEvent: notify });
-	return ok({ mode: 'main-thread', ...engine, init: (init) => (engine.init(init), unit) });
-}
-
-const carriesSharedMemory = (args: unknown[]) =>
-	typeof SharedArrayBuffer === 'function' &&
-	args.some((arg) => !!arg && typeof arg === 'object' && (arg as { buffer?: unknown }).buffer instanceof SharedArrayBuffer);
-
-function workerBackend(createWorker: () => Worker, notify: Notify): Result<Backend, OffscreenWebGLError> {
-	if (!supportsWorkerRendering())
-		return err(new OffscreenWebGLError('unsupported', 'Web Workers with OffscreenCanvas are not supported'));
-	return tryCatch(() => {
-		const worker = createWorker();
-		const pending = new Map<string, (result: Result<unknown, OffscreenWebGLError>) => void>();
-		let queue: Extract<Command, { id: string }>[] = [];
-		let failure: OffscreenWebGLError | null = null;
-		let counter = 0;
-
-		const settle = (id: string, result: Result<unknown, OffscreenWebGLError>) => {
-			pending.get(id)?.(result);
-			pending.delete(id);
-		};
-
-		const onReply = (reply: Reply): void => {
-			if (reply.type === 'BATCH') reply.replies.forEach(onReply);
-			else if (reply.type === 'RESPONSE') settle(reply.id, ok(reply.result));
-			else if (reply.type === 'ERROR') settle(reply.id, err(OffscreenWebGLError.from(reply.error)));
-			else
-				notify(
-					reply.proxyId,
-					reply.event.type === 'error' ? { type: 'error', error: OffscreenWebGLError.from(reply.event.error) } : reply.event
-				);
-		};
-
-		worker.onmessage = (event: MessageEvent<Reply>) => onReply(event.data);
-		worker.onerror = (event) => {
-			const error = new OffscreenWebGLError('worker', event.message || 'WebGL worker failed', event.error);
-			failure = error;
-			pending.forEach((_, id) => settle(id, err(error)));
-			notify(null, { type: 'error', error });
-		};
-
-		const post = (message: Command) => {
-			try {
-				worker.postMessage(message);
-			} catch (cause) {
-				if ('id' in message) settle(message.id, err(OffscreenWebGLError.from(cause)));
-			}
-		};
-
-		// If a batch cannot be cloned, resend its calls one by one so only the offending call fails.
-		const flush = () => {
-			const messages = queue;
-			queue = [];
-			if (messages.length > 1) {
-				try {
-					return worker.postMessage({ type: 'BATCH', messages } satisfies Command);
-				} catch {
-					// Retried individually below.
-				}
-			}
-			messages.forEach(post);
-		};
-
-		const request = (command: Extract<Command, { id: string }>): Outcome =>
-			new Promise((resolve) => {
-				if (failure) return resolve(err(failure));
-				pending.set(command.id, resolve);
-				// Shared memory can be dropped silently (`messageerror`), so it travels alone.
-				if (command.type === 'CALL_METHOD' && carriesSharedMemory(command.args)) return (flush(), post(command));
-				queue.push(command);
-				if (queue.length === 1) queueMicrotask(flush);
-			});
-
-		return {
-			mode: 'worker' as const,
-			init: (init: EngineInit) =>
-				tryCatch(() => {
-					flush();
-					const output = init.output as OffscreenCanvas | undefined;
-					worker.postMessage({ type: 'INIT', ...init, output } satisfies Command, output ? [output] : []);
-				}, OffscreenWebGLError.as('worker')),
-			call: (proxyId: string, method: string, args: unknown[]) =>
-				request({ type: 'CALL_METHOD', proxyId, id: `${++counter}`, method, args }),
-			run: (proxyId: string, key: string, fn: string, onEachFrame: boolean) =>
-				request({ type: 'EVAL_FN', proxyId, id: `${++counter}`, key, fn, onEachFrame }),
-			release: (canvasId: string) => post({ type: 'RELEASE', canvasId }),
-		};
-	}, OffscreenWebGLError.as('worker'));
-}
-
 const destroyed = () => Promise.resolve(err(new OffscreenWebGLError('invalid-state', 'Session was destroyed')));
 
-export function createRuntime({ mode = 'auto', createWorker = () => new WebWorker() }: RuntimeOptions = {}): Runtime {
+export function createRuntime({ mode = 'auto', createWorker }: RuntimeOptions = {}): Runtime {
 	const scheduler = createFrameScheduler();
 	const sessions = new Map<string, (event: SessionEvent) => void>();
 	const canvasIds = new WeakMap<HTMLCanvasElement, string>();
@@ -170,7 +60,7 @@ export function createRuntime({ mode = 'auto', createWorker = () => new WebWorke
 
 	const start = (): Result<Backend, OffscreenWebGLError> => {
 		if (backend) return ok(backend);
-		const worker = mode === 'main-thread' ? null : workerBackend(createWorker, notify);
+		const worker = mode === 'main-thread' ? null : workerBackend(notify, createWorker);
 		const result = worker && (mode === 'worker' || !isErr(worker)) ? worker : mainThreadBackend(notify);
 		if (!isErr(result)) backend = result.value;
 		return result;

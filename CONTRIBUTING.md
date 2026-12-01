@@ -24,8 +24,9 @@ packages/
       renderer/        createRenderer (the `manager` given to f_* callbacks), the shared surface, WebGL helpers
       worker/          createWorkerHost (adapts the engine to worker messages) and the worker entry
       engine.ts        createEngine: runs renderers that share one WebGL context, in order per session
+      backends/        Where the engine runs: main-thread.ts (in-process) and worker.ts (Web Worker)
       fx/              Result, Scope and pipe: the small Effect-inspired toolkit
-      runtime.ts       createRuntime: sessions, proxies with the renderer's methods, in a worker or in-process
+      runtime.ts       createRuntime: sessions, proxies with the renderer's methods over a backend
       ...              errors, uniforms, uniform streams, the frame scheduler, the protocol
   react/               @offscreen-webgl/react
     src/               OffscreenWebGL, a thin shim that sets element properties through a ref

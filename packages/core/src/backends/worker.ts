@@ -1,0 +1,100 @@
+/** Runs the engine in a Web Worker. Calls and replies are batched per microtask. */
+import type { EngineInit } from '../engine';
+import { OffscreenWebGLError } from '../errors';
+import type { Command, Reply } from '../protocol';
+import { err, ok, tryCatch, type Result } from '../fx/result';
+import WebWorker from '../worker/webgl.worker?worker&inline';
+import type { Backend, Notify, Outcome } from './backend';
+
+export const supportsWorkerRendering = (): boolean =>
+	typeof Worker !== 'undefined' &&
+	typeof OffscreenCanvas !== 'undefined' &&
+	typeof HTMLCanvasElement !== 'undefined' &&
+	typeof HTMLCanvasElement.prototype.transferControlToOffscreen === 'function';
+
+const carriesSharedMemory = (args: unknown[]) =>
+	typeof SharedArrayBuffer === 'function' &&
+	args.some((arg) => !!arg && typeof arg === 'object' && (arg as { buffer?: unknown }).buffer instanceof SharedArrayBuffer);
+
+export function workerBackend(notify: Notify, createWorker: () => Worker = () => new WebWorker()): Result<Backend, OffscreenWebGLError> {
+	if (!supportsWorkerRendering())
+		return err(new OffscreenWebGLError('unsupported', 'Web Workers with OffscreenCanvas are not supported'));
+	return tryCatch(() => {
+		const worker = createWorker();
+		const pending = new Map<string, (result: Result<unknown, OffscreenWebGLError>) => void>();
+		let queue: Extract<Command, { id: string }>[] = [];
+		let failure: OffscreenWebGLError | null = null;
+		let counter = 0;
+
+		const settle = (id: string, result: Result<unknown, OffscreenWebGLError>) => {
+			pending.get(id)?.(result);
+			pending.delete(id);
+		};
+
+		const onReply = (reply: Reply): void => {
+			if (reply.type === 'BATCH') reply.replies.forEach(onReply);
+			else if (reply.type === 'RESPONSE') settle(reply.id, ok(reply.result));
+			else if (reply.type === 'ERROR') settle(reply.id, err(OffscreenWebGLError.from(reply.error)));
+			else
+				notify(
+					reply.proxyId,
+					reply.event.type === 'error' ? { type: 'error', error: OffscreenWebGLError.from(reply.event.error) } : reply.event
+				);
+		};
+
+		worker.onmessage = (event: MessageEvent<Reply>) => onReply(event.data);
+		worker.onerror = (event) => {
+			const error = new OffscreenWebGLError('worker', event.message || 'WebGL worker failed', event.error);
+			failure = error;
+			pending.forEach((_, id) => settle(id, err(error)));
+			notify(null, { type: 'error', error });
+		};
+
+		const post = (message: Command) => {
+			try {
+				worker.postMessage(message);
+			} catch (cause) {
+				if ('id' in message) settle(message.id, err(OffscreenWebGLError.from(cause)));
+			}
+		};
+
+		// If a batch cannot be cloned, resend its calls one by one so only the offending call fails.
+		const flush = () => {
+			const messages = queue;
+			queue = [];
+			if (messages.length > 1) {
+				try {
+					return worker.postMessage({ type: 'BATCH', messages } satisfies Command);
+				} catch {
+					// Retried individually below.
+				}
+			}
+			messages.forEach(post);
+		};
+
+		const request = (command: Extract<Command, { id: string }>): Outcome =>
+			new Promise((resolve) => {
+				if (failure) return resolve(err(failure));
+				pending.set(command.id, resolve);
+				// Shared memory can be dropped silently (`messageerror`), so it travels alone.
+				if (command.type === 'CALL_METHOD' && carriesSharedMemory(command.args)) return (flush(), post(command));
+				queue.push(command);
+				if (queue.length === 1) queueMicrotask(flush);
+			});
+
+		return {
+			mode: 'worker' as const,
+			init: (init: EngineInit) =>
+				tryCatch(() => {
+					flush();
+					const output = init.output as OffscreenCanvas | undefined;
+					worker.postMessage({ type: 'INIT', ...init, output } satisfies Command, output ? [output] : []);
+				}, OffscreenWebGLError.as('worker')),
+			call: (proxyId: string, method: string, args: unknown[]) =>
+				request({ type: 'CALL_METHOD', proxyId, id: `${++counter}`, method, args }),
+			run: (proxyId: string, key: string, fn: string, onEachFrame: boolean) =>
+				request({ type: 'EVAL_FN', proxyId, id: `${++counter}`, key, fn, onEachFrame }),
+			release: (canvasId: string) => post({ type: 'RELEASE', canvasId }),
+		};
+	}, OffscreenWebGLError.as('worker'));
+}

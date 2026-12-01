@@ -4,6 +4,7 @@ export {
 	createRuntime,
 	createUniformStream,
 	OffscreenWebGLError,
+	type OffscreenWebGLElement,
 	type OffscreenWebGLErrorKind,
 	type RunOnWorkerContextFn,
 	type Runtime,

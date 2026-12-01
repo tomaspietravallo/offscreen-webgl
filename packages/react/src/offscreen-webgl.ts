@@ -1,9 +1,22 @@
 /**
  * React shim over `<offscreen-webgl>`. All behaviour lives in the custom element; this component only
  * registers it, forwards props as element properties, and maps events onto `onReady` / `onError`.
- * Properties are assigned through a ref, so it works the same on React 17, 18 and 19.
+ * Properties are assigned through a ref, so it works the same on React 17, 18 and 19. A `ref` gives
+ * the element itself, for its methods (`snapshot()`, `record()`).
  */
-import { createElement, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import {
+	createElement,
+	forwardRef,
+	useEffect,
+	useImperativeHandle,
+	useLayoutEffect,
+	useRef,
+	useState,
+	type CSSProperties,
+	type ForwardedRef,
+	type ReactElement,
+	type Ref,
+} from 'react';
 // Only the core's public API, imported by package name: the build keeps it external, so the React
 // package never bundles its own copy of the core (which would mean a second worker and context).
 import {
@@ -57,12 +70,10 @@ function splitProps(rest: Record<string, unknown>) {
 	return { uniforms, functions };
 }
 
-export function OffscreenWebGL<
-	const V extends string = '',
-	const F extends string | string[][] = '',
-	const VURL extends string | undefined = undefined,
-	const FURL extends string | string[][] | undefined = undefined,
->(props: OffscreenWebGLProps<V, F, VURL, FURL> & ShaderUniformProps<NoInfer<V>, NoInfer<F>, NoInfer<VURL>, NoInfer<FURL>>) {
+function OffscreenWebGLImpl(
+	props: OffscreenWebGLProps<string, string | string[][], string | undefined, string | string[][] | undefined>,
+	forwarded: ForwardedRef<OffscreenWebGLElement>
+) {
 	const {
 		vertexShader,
 		vertexShaderURL,
@@ -80,6 +91,7 @@ export function OffscreenWebGL<
 	} = props;
 
 	const ref = useRef<OffscreenWebGLElement>(null);
+	useImperativeHandle(forwarded, () => ref.current!, []);
 	const callbacks = useRef({ onError, onReady });
 	// Keep the latest callbacks for the element's event listeners without re-subscribing.
 	useIsomorphicLayoutEffect(() => {
@@ -131,7 +143,16 @@ export function OffscreenWebGL<
 		});
 	});
 
-	// Passing the ref object is what JSX compiles to; the rule only misreads the createElement form.
-	// eslint-disable-next-line react-hooks/refs
 	return createElement(DEFAULT_TAG_NAME, { ref, style: FILL }, createElement('canvas', { style: FILL }));
 }
+
+/** `forwardRef` erases generics, so the shader-aware signature is restored here. */
+export const OffscreenWebGL = forwardRef(OffscreenWebGLImpl) as unknown as <
+	const V extends string = '',
+	const F extends string | string[][] = '',
+	const VURL extends string | undefined = undefined,
+	const FURL extends string | string[][] | undefined = undefined,
+>(
+	props: OffscreenWebGLProps<V, F, VURL, FURL> &
+		ShaderUniformProps<NoInfer<V>, NoInfer<F>, NoInfer<VURL>, NoInfer<FURL>> & { ref?: Ref<OffscreenWebGLElement> }
+) => ReactElement;

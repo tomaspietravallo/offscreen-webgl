@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_VS_SHADER } from '../../packages/core/src/defaults';
 import { createRuntime, type RuntimeMode, type Session } from '../../packages/core/src/runtime';
 import { getOrThrow } from '../../packages/core/src/fx/result';
-import { promisify } from './helpers';
+import { unwrap } from './helpers';
 
 const gradient = `precision mediump float;
 uniform vec2 u_resolution;
@@ -32,17 +32,17 @@ describe.each<Exclude<RuntimeMode, 'auto'>>(['worker', 'main-thread'])('shared c
 
 	async function create(fragmentShader: string, width: number, height: number) {
 		const canvas = document.createElement('canvas');
-		const proxy = promisify(connect(canvas));
-		await proxy.setVertexShaderAsync(DEFAULT_VS_SHADER);
-		await proxy.setFragmentShadersAsync([fragmentShader]);
-		await proxy.setupWholeScreenQuadAsync();
-		await proxy.updateUniformsAsync({ u_resolution: [width, height], u_blue: 0 });
-		await proxy.resizeAsync(width, height);
+		const proxy = connect(canvas);
+		await unwrap(proxy.setVertexShader(DEFAULT_VS_SHADER));
+		await unwrap(proxy.setFragmentShaders([fragmentShader]));
+		await unwrap(proxy.setupWholeScreenQuad());
+		await unwrap(proxy.updateUniforms({ u_resolution: [width, height], u_blue: 0 }));
+		await unwrap(proxy.resize(width, height));
 		return { canvas, proxy };
 	}
 
-	const sharedSize = (proxy: ReturnType<typeof promisify>) =>
-		proxy.runOnContextAsync('size', (manager) => [manager.getGLContext().canvas.width, manager.getGLContext().canvas.height]);
+	const sharedSize = (proxy: Session) =>
+		unwrap(proxy.runOnContext('size', (manager) => [manager.getGLContext().canvas.width, manager.getGLContext().canvas.height]));
 
 	it('renders independent local coordinates and multipass output with one context', async () => {
 		const canvases = Array.from({ length: 20 }, () => {
@@ -51,17 +51,17 @@ describe.each<Exclude<RuntimeMode, 'auto'>>(['worker', 'main-thread'])('shared c
 			canvas.height = 4;
 			return canvas;
 		});
-		const proxies = canvases.map((canvas) => promisify(connect(canvas)));
+		const proxies = canvases.map((canvas) => connect(canvas));
 		let firstDestroyed = false;
 		try {
 			await Promise.all(
 				proxies.map(async (proxy, index) => {
-					await proxy.setVertexShaderAsync(DEFAULT_VS_SHADER);
-					if (index === 1) await proxy.setFragmentShaderGroupsAsync([[red], [blueFromRed]]);
-					else await proxy.setFragmentShadersAsync([index % 2 ? red : gradient]);
-					await proxy.setupWholeScreenQuadAsync();
-					await proxy.updateUniformAsync('u_resolution', [4, 4]);
-					await proxy.resizeAsync(4, 4);
+					await unwrap(proxy.setVertexShader(DEFAULT_VS_SHADER));
+					if (index === 1) await unwrap(proxy.setFragmentShaderGroups([[red], [blueFromRed]]));
+					else await unwrap(proxy.setFragmentShaders([index % 2 ? red : gradient]));
+					await unwrap(proxy.setupWholeScreenQuad());
+					await unwrap(proxy.updateUniform('u_resolution', [4, 4]));
+					await unwrap(proxy.resize(4, 4));
 				})
 			);
 			await vi.waitFor(() => {
@@ -69,22 +69,24 @@ describe.each<Exclude<RuntimeMode, 'auto'>>(['worker', 'main-thread'])('shared c
 				expect(pixel(canvases[1], 1, 1)).toEqual([0, 0, 255, 255]);
 				expect(pixel(canvases[19], 1, 1)).toEqual([255, 0, 0, 255]);
 			});
-			await proxies[0].runOnContextAsync('save', (manager) => {
-				(globalThis as any).sharedTestContext = manager.getGLContext();
-			});
+			await unwrap(
+				proxies[0].runOnContext('save', (manager) => {
+					(globalThis as any).sharedTestContext = manager.getGLContext();
+				})
+			);
 			await expect(
-				proxies[19].runOnContextAsync('compare', (manager) => manager.getGLContext() === (globalThis as any).sharedTestContext)
+				unwrap(proxies[19].runOnContext('compare', (manager) => manager.getGLContext() === (globalThis as any).sharedTestContext))
 			).resolves.toBe(true);
-			await expect(proxies[19].setFragmentShadersAsync(['invalid shader'])).rejects.toMatchObject({
+			await expect(unwrap(proxies[19].setFragmentShaders(['invalid shader']))).rejects.toMatchObject({
 				kind: 'compile',
 				message: expect.stringMatching(/^Fragment shader failed to compile/),
 			});
-			await proxies[0].destroyAsync();
+			await unwrap(proxies[0].destroy());
 			firstDestroyed = true;
-			await proxies[19].paintCanvasAsync();
+			await unwrap(proxies[19].paintCanvas());
 			await vi.waitFor(() => expect(pixel(canvases[19], 1, 1)).toEqual([255, 0, 0, 255]));
 		} finally {
-			await Promise.all(proxies.slice(firstDestroyed ? 1 : 0).map((proxy) => proxy.destroyAsync()));
+			await Promise.all(proxies.slice(firstDestroyed ? 1 : 0).map((proxy) => unwrap(proxy.destroy())));
 		}
 	});
 
@@ -95,19 +97,19 @@ describe.each<Exclude<RuntimeMode, 'auto'>>(['worker', 'main-thread'])('shared c
 			[2, 16],
 		];
 		const canvases = sizes.map(() => document.createElement('canvas'));
-		const proxies = canvases.map((canvas) => promisify(connect(canvas)));
+		const proxies = canvases.map((canvas) => connect(canvas));
 		try {
 			await Promise.all(
 				proxies.map(async (proxy, index) => {
 					const [width, height] = sizes[index];
-					await proxy.setVertexShaderAsync(DEFAULT_VS_SHADER);
-					await proxy.setFragmentShadersAsync([gradient]);
-					await proxy.setupWholeScreenQuadAsync();
-					await proxy.updateUniformAsync('u_resolution', [width, height]);
-					await proxy.resizeAsync(width, height);
+					await unwrap(proxy.setVertexShader(DEFAULT_VS_SHADER));
+					await unwrap(proxy.setFragmentShaders([gradient]));
+					await unwrap(proxy.setupWholeScreenQuad());
+					await unwrap(proxy.updateUniform('u_resolution', [width, height]));
+					await unwrap(proxy.resize(width, height));
 				})
 			);
-			await proxies[0].paintCanvasAsync();
+			await unwrap(proxies[0].paintCanvas());
 			await vi.waitFor(() => {
 				expect([canvases[0].width, canvases[0].height]).toEqual([4, 4]);
 				expect(pixel(canvases[0], 0, 3)).toEqual([32, 32, 0, 255]);
@@ -116,7 +118,7 @@ describe.each<Exclude<RuntimeMode, 'auto'>>(['worker', 'main-thread'])('shared c
 				expect(pixel(canvases[2], 0, 15)).toEqual([64, 8, 0, 255]);
 			});
 		} finally {
-			await Promise.all(proxies.map((proxy) => proxy.destroyAsync()));
+			await Promise.all(proxies.map((proxy) => unwrap(proxy.destroy())));
 		}
 	});
 
@@ -124,32 +126,36 @@ describe.each<Exclude<RuntimeMode, 'auto'>>(['worker', 'main-thread'])('shared c
 		const big = await create(red, 32, 32);
 		const small = await create(green, 4, 4);
 		try {
-			await big.proxy.runOnContextAsync('save', (manager) => {
-				(globalThis as any).bigManager = manager;
-			});
-			const result = await small.proxy.runOnContextAsync('probe', (manager) => {
-				const gl = manager.getGLContext();
-				const read = (x: number, y: number) => {
-					const data = new Uint8Array(4);
-					gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, data);
-					return Array.from(data);
-				};
-				(globalThis as any).bigManager.paintCanvas();
-				gl.enable(gl.SCISSOR_TEST);
-				gl.scissor(0, 0, 4, 4);
-				gl.clear(gl.COLOR_BUFFER_BIT);
-				gl.scissor(1, 2, 3, 4);
-				manager.paintCanvas();
-				const state = { enabled: gl.isEnabled(gl.SCISSOR_TEST), box: Array.from(gl.getParameter(gl.SCISSOR_BOX)) };
-				gl.disable(gl.SCISSOR_TEST);
-				manager.paintCanvas();
-				return {
-					...state,
-					disabled: !gl.isEnabled(gl.SCISSOR_TEST),
-					inside: read(0, 0),
-					outside: [read(4, 0), read(0, 4), read(31, 31)],
-				};
-			});
+			await unwrap(
+				big.proxy.runOnContext('save', (manager) => {
+					(globalThis as any).bigManager = manager;
+				})
+			);
+			const result = await unwrap(
+				small.proxy.runOnContext('probe', (manager) => {
+					const gl = manager.getGLContext();
+					const read = (x: number, y: number) => {
+						const data = new Uint8Array(4);
+						gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, data);
+						return Array.from(data);
+					};
+					(globalThis as any).bigManager.paintCanvas();
+					gl.enable(gl.SCISSOR_TEST);
+					gl.scissor(0, 0, 4, 4);
+					gl.clear(gl.COLOR_BUFFER_BIT);
+					gl.scissor(1, 2, 3, 4);
+					manager.paintCanvas();
+					const state = { enabled: gl.isEnabled(gl.SCISSOR_TEST), box: Array.from(gl.getParameter(gl.SCISSOR_BOX)) };
+					gl.disable(gl.SCISSOR_TEST);
+					manager.paintCanvas();
+					return {
+						...state,
+						disabled: !gl.isEnabled(gl.SCISSOR_TEST),
+						inside: read(0, 0),
+						outside: [read(4, 0), read(0, 4), read(31, 31)],
+					};
+				})
+			);
 			expect(result).toEqual({
 				enabled: true,
 				box: [1, 2, 3, 4],
@@ -166,7 +172,7 @@ describe.each<Exclude<RuntimeMode, 'auto'>>(['worker', 'main-thread'])('shared c
 				expect(pixel(small.canvas, 3, 3)).toEqual([0, 255, 0, 255]);
 			});
 		} finally {
-			await Promise.all([big.proxy.destroyAsync(), small.proxy.destroyAsync()]);
+			await Promise.all([unwrap(big.proxy.destroy()), unwrap(small.proxy.destroy())]);
 		}
 	});
 
@@ -176,19 +182,19 @@ describe.each<Exclude<RuntimeMode, 'auto'>>(['worker', 'main-thread'])('shared c
 		let bigDestroyed = false;
 		try {
 			await expect(sharedSize(small.proxy)).resolves.toEqual([64, 64]);
-			await big.proxy.resizeAsync(50, 50);
+			await unwrap(big.proxy.resize(50, 50));
 			await expect(sharedSize(small.proxy)).resolves.toEqual([64, 64]);
-			await big.proxy.destroyAsync();
+			await unwrap(big.proxy.destroy());
 			bigDestroyed = true;
 			await expect(sharedSize(small.proxy)).resolves.toEqual([4, 4]);
-			small.proxy.updateUniform('u_blue', 1);
-			await small.proxy.paintCanvasAsync();
+			void small.proxy.updateUniform('u_blue', 1);
+			await unwrap(small.proxy.paintCanvas());
 			await vi.waitFor(() => {
 				expect(pixel(small.canvas, 0, 3)).toEqual([32, 32, 255, 255]);
 				expect(pixel(small.canvas, 3, 0)).toEqual([223, 223, 255, 255]);
 			});
 		} finally {
-			await Promise.all([small.proxy.destroyAsync(), bigDestroyed ? null : big.proxy.destroyAsync()]);
+			await Promise.all([unwrap(small.proxy.destroy()), bigDestroyed ? null : unwrap(big.proxy.destroy())]);
 		}
 	});
 });

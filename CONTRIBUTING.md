@@ -22,9 +22,10 @@ packages/
       index.ts         Public API
       element/         <offscreen-webgl>: config, the controller holding all behaviour, the element shell, define()
       renderer/        createRenderer (the `manager` given to f_* callbacks), the shared surface, WebGL helpers
-      worker/          createWorkerHost (handles protocol messages) and the worker entry
+      worker/          createWorkerHost (adapts the engine to worker messages) and the worker entry
+      engine.ts        createEngine: runs renderers that share one WebGL context, in order per session
       fx/              Result, Scope and pipe: the small Effect-inspired toolkit
-      runtime.ts       createRuntime: sessions over a worker or main-thread transport
+      runtime.ts       createRuntime: sessions, proxies with the renderer's methods, in a worker or in-process
       ...              errors, uniforms, uniform streams, the frame scheduler, the protocol
   react/               @offscreen-webgl/react
     src/               OffscreenWebGL, a thin shim that sets element properties through a ref

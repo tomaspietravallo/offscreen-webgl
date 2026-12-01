@@ -84,23 +84,23 @@ interface Connection {
 }
 
 const vertexStep = (session: Session, plan: VertexPlan) =>
-	plan.kind === 'url' ? session.request('setRemoteVertexShader', plan.url) : session.request('setVertexShader', plan.source);
+	plan.kind === 'url' ? session.setRemoteVertexShader(plan.url) : session.setVertexShader(plan.source);
 
 const fragmentStep = (session: Session, plan: FragmentPlan) => {
 	switch (plan.kind) {
 		case 'url':
-			return session.request('setRemoteFragmentShaders', plan.url);
+			return session.setRemoteFragmentShaders(plan.url);
 		case 'url-groups':
-			return session.request('setRemoteFragmentShaderGroups', plan.groups);
+			return session.setRemoteFragmentShaderGroups(plan.groups);
 		case 'groups':
-			return session.request('setFragmentShaderGroups', plan.groups);
+			return session.setFragmentShaderGroups(plan.groups);
 	}
 };
 
 const shaderSteps = (session: Session, plans: ShaderPlans): Promise<Result<void, OffscreenWebGLError>>[] => [
 	vertexStep(session, plans.vertex),
 	fragmentStep(session, plans.fragment),
-	session.request('setupWholeScreenQuad'),
+	session.setupWholeScreenQuad(),
 ];
 
 /** Resolves to the first failure among `steps`, or `null` if all succeeded. */
@@ -133,6 +133,12 @@ export function createController(options: ControllerOptions): Controller {
 		options.onError(error);
 	};
 
+	/** For calls nobody awaits: failures are reported as non-fatal errors unless the scope already closed. */
+	const fire = (scope: Scope, call: Promise<Result<unknown, OffscreenWebGLError>>) =>
+		void call.then((result) => {
+			if (isErr(result) && !scope.closed) report(result.error, false);
+		});
+
 	const becomeReady = () => {
 		const wasReady = state.ready;
 		setState({ loading: false, ready: true, error: null });
@@ -159,8 +165,8 @@ export function createController(options: ControllerOptions): Controller {
 					task?.cancel();
 					task = null;
 					if (scope.closed) return;
-					session.call('updateUniforms', latest);
-					session.call('paintCanvas');
+					fire(scope, session.updateUniforms(latest));
+					fire(scope, session.paintCanvas());
 				});
 			});
 			scope.add(unsubscribe);
@@ -168,14 +174,14 @@ export function createController(options: ControllerOptions): Controller {
 
 		if (!stream.sharedMemory) return useMessages();
 
-		scope.add(() => session.call('setUniformStream', null));
+		scope.add(() => void session.setUniformStream(null));
 		const attach = scope.fork();
 		delay(attach, STREAM_ATTACH_TIMEOUT_MS, () => {
 			if (scope.closed) return;
-			session.call('setUniformStream', null);
+			fire(scope, session.setUniformStream(null));
 			useMessages();
 		});
-		void session.request('setUniformStream', stream.sharedMemory).then((result) => {
+		void session.setUniformStream(stream.sharedMemory).then((result) => {
 			attach.close();
 			if (scope.closed || !isErr(result)) return;
 			if (isDataCloneError(result.error)) useMessages();
@@ -193,8 +199,8 @@ export function createController(options: ControllerOptions): Controller {
 					const size = pixelSize(width, height, globalThis.devicePixelRatio || 1);
 					if (!size || (conn.size[0] === size[0] && conn.size[1] === size[1])) return;
 					conn.size = size;
-					conn.session.call('updateUniform', 'u_resolution', size);
-					void conn.session.request('resize', size[0], size[1]).then((result) => {
+					fire(scope, conn.session.updateUniform('u_resolution', size));
+					void conn.session.resize(size[0], size[1]).then((result) => {
 						if (isErr(result) && !scope.closed) report(result.error, true);
 					});
 				}),
@@ -213,10 +219,10 @@ export function createController(options: ControllerOptions): Controller {
 			const shouldPause = reasons.offscreen || reasons.hidden || reasons.skipped;
 			if (paused === shouldPause) return;
 			paused = shouldPause;
-			session.call('setPaused', paused);
+			fire(scope, session.setPaused(paused));
 		};
 		scope.add(() => {
-			if (paused) session.call('setPaused', false);
+			if (paused) void session.setPaused(false);
 		});
 
 		const observer = acquireRelease(
@@ -264,10 +270,7 @@ export function createController(options: ControllerOptions): Controller {
 		sent.shaders = shaderKey(config);
 		const generation = ++conn.generation;
 		if (isErr(plans)) return report(plans.error, true);
-		const failure = await firstFailure([
-			...shaderSteps(conn.session, plans.value),
-			conn.session.request('resize', conn.size[0], conn.size[1]),
-		]);
+		const failure = await firstFailure([...shaderSteps(conn.session, plans.value), conn.session.resize(conn.size[0], conn.size[1])]);
 		if (conn.scope.closed || generation !== conn.generation) return;
 		if (failure) report(failure, true);
 		else becomeReady();
@@ -288,21 +291,21 @@ export function createController(options: ControllerOptions): Controller {
 		const changed = diffUniforms(sent.uniforms, effectiveUniforms());
 		if (!isEmpty(changed)) {
 			sent.uniforms = { ...sent.uniforms, ...changed };
-			session.call('updateUniforms', changed);
-			session.call('paintCanvas');
+			fire(conn.scope, session.updateUniforms(changed));
+			fire(conn.scope, session.paintCanvas());
 		}
 
 		Object.entries(config.functions).forEach(([key, fn]) => {
 			const source = fn.toString();
 			if (sent.functions[key] === source) return;
 			sent.functions = { ...sent.functions, [key]: source };
-			session.run(key, fn, runsEachFrame(key));
+			fire(conn.scope, session.runOnContext(key, fn, runsEachFrame(key)));
 		});
 
 		if (!Object.is(sent.refreshRate, config.refreshRate)) {
 			const rate = validateRefreshRate(config.refreshRate);
 			if (isErr(rate)) report(rate.error, false);
-			else session.call('setFrameRate', rate.value);
+			else fire(conn.scope, session.setFrameRate(rate.value));
 			sent.refreshRate = config.refreshRate;
 		}
 
@@ -338,13 +341,13 @@ export function createController(options: ControllerOptions): Controller {
 			? plans.error
 			: await firstFailure([
 					...shaderSteps(session, plans.value),
-					session.request('updateUniforms', uniforms),
+					session.updateUniforms(uniforms),
 					...Object.entries(functions).map(([key, fn]) =>
-						session.runAsync(key, fn, runsEachFrame(key)).then(map((): void => undefined))
+						session.runOnContext(key, fn, runsEachFrame(key)).then(map((): void => undefined))
 					),
-					session.request('setFrameRate', refreshRate),
-					session.request('updateUniform', 'u_resolution', size),
-					session.request('resize', size[0], size[1]),
+					session.setFrameRate(refreshRate),
+					session.updateUniform('u_resolution', size),
+					session.resize(size[0], size[1]),
 				]);
 		if (conn.scope.closed) return;
 		// Record what was sent even on failure, so a later fix (e.g. a corrected shader) is diffed and applied.

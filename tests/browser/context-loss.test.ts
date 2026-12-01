@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { OffscreenWebGL } from '../../packages/react/src';
 import { getDefaultRuntime } from '../../packages/core/src/runtime';
 import { getOrThrow } from '../../packages/core/src/fx/result';
-import { promisify } from './helpers';
+import { unwrap } from './helpers';
 
 const gradient = `precision highp float;
 uniform vec2 u_resolution;
@@ -67,8 +67,8 @@ describe('WebGL context loss', () => {
 				)
 			);
 		const canvas = (key: string) => container.querySelector<HTMLCanvasElement>(`[data-instance="${key}"] canvas`)!;
-		const control = promisify(getOrThrow(getDefaultRuntime().connect(document.createElement('canvas'))));
-		control.session.subscribe(() => {});
+		const control = getOrThrow(getDefaultRuntime().connect(document.createElement('canvas')));
+		control.subscribe(() => {});
 		try {
 			render(0, 4);
 			await vi.waitFor(() => {
@@ -78,11 +78,13 @@ describe('WebGL context loss', () => {
 			});
 			for (const { onReady } of Object.values(callbacks)) expect(onReady).toHaveBeenCalledTimes(1);
 
-			await control.runOnContextAsync('lose', (manager) => {
-				const extension = manager.getGLContext().getExtension('WEBGL_lose_context')!;
-				(globalThis as any).loseContextExtension = extension;
-				extension.loseContext();
-			});
+			await unwrap(
+				control.runOnContext('lose', (manager) => {
+					const extension = manager.getGLContext().getExtension('WEBGL_lose_context')!;
+					(globalThis as any).loseContextExtension = extension;
+					extension.loseContext();
+				})
+			);
 			await vi.waitFor(() => {
 				for (const [key, { onError }] of Object.entries(callbacks)) {
 					expect(onError).toHaveBeenCalledTimes(1);
@@ -95,9 +97,9 @@ describe('WebGL context loss', () => {
 			await vi.waitFor(() => expect(late.onReady).toHaveBeenCalledTimes(1));
 			await new Promise((resolve) => setTimeout(resolve, 100));
 			expect(canvas('multipass').width).toBe(Math.round(4 * window.devicePixelRatio));
-			await expect(control.runOnContextAsync('lost', (manager) => manager.getGLContext().isContextLost())).resolves.toBe(true);
+			await expect(unwrap(control.runOnContext('lost', (manager) => manager.getGLContext().isContextLost()))).resolves.toBe(true);
 
-			await control.runOnContextAsync('restore', () => (globalThis as any).loseContextExtension.restoreContext());
+			await unwrap(control.runOnContext('restore', () => (globalThis as any).loseContextExtension.restoreContext()));
 			await vi.waitFor(() => {
 				expect(pixel(canvas('gradient'), 0, canvas('gradient').height - 1)[2]).toBe(255);
 				expect(pixel(canvas('solid'), 1, 1)).toEqual([0, 255, 0, 255]);
@@ -115,7 +117,7 @@ describe('WebGL context loss', () => {
 			for (const { onError } of Object.values(callbacks)) expect(onError).toHaveBeenCalledTimes(1);
 			expect(late.onError).not.toHaveBeenCalled();
 		} finally {
-			await control.destroyAsync();
+			await unwrap(control.destroy());
 			root.unmount();
 			container.remove();
 		}

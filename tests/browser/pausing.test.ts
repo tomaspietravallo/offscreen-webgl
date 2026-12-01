@@ -5,7 +5,7 @@ import { OffscreenWebGL } from '../../packages/react/src';
 import { createUniformStream } from '../../packages/core/src/uniform-stream';
 import { getDefaultRuntime } from '../../packages/core/src/runtime';
 import { getOrThrow } from '../../packages/core/src/fx/result';
-import { promisify } from './helpers';
+import { unwrap } from './helpers';
 import type { RunOnWorkerContextFn } from '../../packages/core/src/renderer/renderer';
 
 const shader = `precision mediump float;
@@ -18,11 +18,11 @@ const tick: RunOnWorkerContextFn = (_manager, _frame, time) => {
 	state.time = time;
 };
 
-const probe = promisify(getOrThrow(getDefaultRuntime().connect(document.createElement('canvas'))));
-afterAll(() => probe.destroyAsync());
+const probe = getOrThrow(getDefaultRuntime().connect(document.createElement('canvas')));
+afterAll(() => unwrap(probe.destroy()));
 
-const ticks = () => probe.runOnContextAsync('ticks', () => ({ ...((globalThis as any).pausingTest ?? { ticks: 0, time: 0 }) }));
-const liveManagers = () => probe.runOnContextAsync('live', (manager) => manager.surface.renderers);
+const ticks = () => unwrap(probe.runOnContext('ticks', () => ({ ...((globalThis as any).pausingTest ?? { ticks: 0, time: 0 }) })));
+const liveManagers = () => unwrap(probe.runOnContext('live', (manager) => manager.surface.renderers));
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function expectStopped() {

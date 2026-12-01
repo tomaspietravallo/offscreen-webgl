@@ -111,7 +111,13 @@ const runtime = createRuntime({ mode: 'main-thread' }); // 'auto' | 'worker' | '
 element.runtime = runtime; // or <OffscreenWebGL runtime={runtime} />
 ```
 
-If you use a Content Security Policy, allow `worker-src blob:`, or use `mode: 'main-thread'`.
+The worker is a separate file, `@offscreen-webgl/core/worker.js`, loaded with the standard `new Worker(new URL('./worker.js', import.meta.url))` pattern:
+
+- Vite, webpack 5 and Parcel bundle it automatically. With Vite, also exclude the core from dependency pre-bundling, or the dev server cannot find the worker: `optimizeDeps: { exclude: ['@offscreen-webgl/core'] }`.
+- With esbuild or other tools that do not follow the pattern, serve `@offscreen-webgl/core/worker.js` next to your bundle, or pass its URL: `createRuntime({ createWorker: () => new Worker(url, { type: 'module' }) })`.
+- If the worker script cannot load, `auto` mode renders on the main thread instead, before it takes over any canvas.
+
+The worker needs no `blob:` source, so a Content Security Policy with `worker-src 'self'` is enough. `f_*` callbacks are still compiled with `new Function`, which a policy without `'unsafe-eval'` blocks.
 
 ## Errors
 

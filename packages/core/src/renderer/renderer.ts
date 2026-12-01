@@ -51,6 +51,8 @@ export interface WebGLManager {
 	restoreContext(): Outcome;
 	checkWebGLVitals(): Outcome;
 	destroy(): Outcome;
+	/** Paint counters since the last call (which resets them), plus the current state. */
+	takeStats(): Result<RendererStats, OffscreenWebGLError>;
 	/** Throws if the renderer was destroyed. */
 	getGLContext(): GL;
 	/** The program of the final pass. Throws if no program is linked. */
@@ -77,6 +79,7 @@ export const REMOTE_METHODS = [
 	'restoreContext',
 	'checkWebGLVitals',
 	'destroy',
+	'takeStats',
 ] as const satisfies readonly (keyof WebGLManager)[];
 
 export type RemoteMethod = (typeof REMOTE_METHODS)[number];
@@ -84,6 +87,15 @@ export type RemoteMethod = (typeof REMOTE_METHODS)[number];
 export const isRemoteMethod = (name: string): name is RemoteMethod => (REMOTE_METHODS as readonly string[]).includes(name);
 
 export const DEFAULT_FRAME_RATE = 30;
+
+export interface RendererStats {
+	paints: number;
+	paintMs: number;
+	maxPaintMs: number;
+	paused: boolean;
+	width: number;
+	height: number;
+}
 
 export interface RendererOptions {
 	width?: number;
@@ -204,6 +216,7 @@ export function createRenderer(surface: Surface, options: RendererOptions = {}):
 	let gpu = emptyGpu();
 	let quadRequested = false;
 	const uniforms = { values: {} as UniformRecord, versions: new Map<WebGLUniformName, number>(), version: 0 };
+	const stats = { paints: 0, paintMs: 0, maxPaintMs: 0 };
 	const clock: Clock = { frame: 0, timeElapsed: 0, startTime: null, pausedAt: null, frameInterval: null, task: null };
 	const frameCallbacks = new Map<string, RunOnWorkerContextFn>();
 	const reported = new Map<string, string>();
@@ -378,9 +391,14 @@ export function createRenderer(surface: Surface, options: RendererOptions = {}):
 		streamNeedsPaint = false;
 		const compiled = gpu.compiled;
 		if (isLost() || !compiled) return unit;
+		const start = performance.now();
 		if (surface.canvas.width < size[0] || surface.canvas.height < size[1]) surface.fit();
 		withScissor(gl, size[0], size[1], () => renderPasses(compiled));
 		options.onPaint?.(size[0], size[1]);
+		const elapsed = performance.now() - start;
+		stats.paints++;
+		stats.paintMs += elapsed;
+		stats.maxPaintMs = Math.max(stats.maxPaintMs, elapsed);
 		return unit;
 	};
 
@@ -549,6 +567,12 @@ export function createRenderer(surface: Surface, options: RendererOptions = {}):
 			} catch (cause) {
 				return err(new OffscreenWebGLError('cleanup', 'Failed to release WebGL resources', cause));
 			}
+		},
+
+		takeStats() {
+			const taken = { ...stats, paused: clock.pausedAt !== null, width: size[0], height: size[1] };
+			Object.assign(stats, { paints: 0, paintMs: 0, maxPaintMs: 0 });
+			return ok(taken);
 		},
 
 		getGLContext() {

@@ -12,6 +12,7 @@ import type { FrameTask } from '../frame-scheduler';
 import { diffUniforms, isEmpty, type UniformRecord } from '../uniforms';
 import { isErr, map, type Result } from '../fx/result';
 import { acquireRelease, createScope, createSerialScope, delay, listen, type Scope, type SerialScope } from '../fx/scope';
+import { startStatsOverlay } from './stats-overlay';
 import {
 	defaultConfig,
 	functionSources,
@@ -25,6 +26,8 @@ import {
 	type ShaderPlans,
 	type VertexPlan,
 } from './config';
+
+declare const process: { env: Record<string, string | undefined> };
 
 const STREAM_ATTACH_TIMEOUT_MS = 1000;
 const SHADER_KEYS: readonly (keyof OffscreenWebGLConfig)[] = ['vertexShader', 'vertexShaderURL', 'fragmentShader', 'fragmentShaderURL'];
@@ -68,6 +71,7 @@ interface Effects {
 	stream: SerialScope;
 	resize: SerialScope;
 	visibility: SerialScope;
+	stats: SerialScope;
 }
 
 interface Connection {
@@ -80,7 +84,7 @@ interface Connection {
 	/** Incremented on every shader rebuild so stale completions are ignored. */
 	generation: number;
 	/** Config values the running effects were started with. */
-	running: Pick<OffscreenWebGLConfig, 'uniformStream' | 'disableResizeObserver' | 'pauseWhenHidden'> | null;
+	running: Pick<OffscreenWebGLConfig, 'uniformStream' | 'disableResizeObserver' | 'pauseWhenHidden' | 'stats'> | null;
 }
 
 const vertexStep = (session: Session, plan: VertexPlan) =>
@@ -250,16 +254,37 @@ export function createController(options: ControllerOptions): Controller {
 		);
 	};
 
+	const startStats = (conn: Connection, scope: Scope) => {
+		if (!config.stats) return;
+		const show = () => {
+			if (process.env.NODE_ENV !== 'production') {
+				startStatsOverlay(scope, {
+					canvas: conn.canvas,
+					session: conn.session,
+					mode: () => options.runtime().mode,
+					state: () => state,
+				});
+			}
+		};
+		try {
+			show();
+		} catch {
+			// Without a bundler defining `process.env.NODE_ENV` the overlay stays off.
+		}
+	};
+
 	/** (Re)starts the effects whose inputs changed since they were last started. */
 	const syncEffects = (conn: Connection) => {
 		const previous = conn.running;
 		if (!previous || previous.uniformStream !== config.uniformStream) startStream(conn, conn.effects.stream.replace());
 		if (!previous || previous.disableResizeObserver !== config.disableResizeObserver) startResize(conn, conn.effects.resize.replace());
 		if (!previous || previous.pauseWhenHidden !== config.pauseWhenHidden) startVisibility(conn, conn.effects.visibility.replace());
+		if (!previous || previous.stats !== config.stats) startStats(conn, conn.effects.stats.replace());
 		conn.running = {
 			uniformStream: config.uniformStream,
 			disableResizeObserver: config.disableResizeObserver,
 			pauseWhenHidden: config.pauseWhenHidden,
+			stats: config.stats,
 		};
 	};
 
@@ -374,7 +399,12 @@ export function createController(options: ControllerOptions): Controller {
 			canvas,
 			scope,
 			session: session.value,
-			effects: { stream: createSerialScope(scope), resize: createSerialScope(scope), visibility: createSerialScope(scope) },
+			effects: {
+				stream: createSerialScope(scope),
+				resize: createSerialScope(scope),
+				visibility: createSerialScope(scope),
+				stats: createSerialScope(scope),
+			},
 			size: initialSize(canvas),
 			sent: null,
 			generation: 0,

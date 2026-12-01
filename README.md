@@ -96,6 +96,7 @@ export default function App() {
 | `functions`             |                           | `f_*` callbacks.                                                              |
 | `uniformStream`         |                           | See `createUniformStream`.                                                    |
 | `runtime`               |                           | See below.                                                                    |
+| `stats`                 | `stats`                   | Development only: overlay with frame rate, paint time, mode, size and status. |
 
 The element puts its `<canvas>` in the light DOM (reusing a child `<canvas>` if there is one) and reflects `data-loading`, `data-ready` and `data-error` on both.
 

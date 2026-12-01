@@ -53,6 +53,7 @@ const ATTRIBUTES: Record<string, (value: string | null) => Partial<OffscreenWebG
 	'refresh-rate': (value) => ({ refreshRate: readNumber(value, defaultConfig.refreshRate) }),
 	'disable-resize-observer': (value) => ({ disableResizeObserver: value !== null && value !== 'false' }),
 	'pause-when-hidden': (value) => ({ pauseWhenHidden: value === null || value !== 'false' }),
+	stats: (value) => ({ stats: value !== null && value !== 'false' }),
 };
 
 const isProduction = (): boolean => {

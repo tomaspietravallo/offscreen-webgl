@@ -32,6 +32,8 @@ export interface OffscreenWebGLProps<V, F, VURL, FURL> {
 	onError?: (error: OffscreenWebGLError) => void;
 	onReady?: () => void;
 	pauseWhenHidden?: boolean;
+	/** Development only: show an overlay with frame rate, paint time, mode, size and status. */
+	stats?: boolean;
 	/** Render with a specific runtime, e.g. `createRuntime({ mode: 'main-thread' })`. Read on mount. */
 	runtime?: Runtime;
 
@@ -72,6 +74,7 @@ export function OffscreenWebGL<
 		onError,
 		onReady,
 		pauseWhenHidden,
+		stats,
 		runtime,
 		...rest
 	} = props;
@@ -122,6 +125,7 @@ export function OffscreenWebGL<
 			refreshRate,
 			disableResizeObserver,
 			pauseWhenHidden,
+			stats,
 			uniformStream,
 			...splitProps(rest),
 		});

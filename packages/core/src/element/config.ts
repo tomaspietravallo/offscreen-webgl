@@ -22,6 +22,8 @@ export interface OffscreenWebGLConfig {
 	uniforms: UniformRecord;
 	/** `f_*` functions serialised to the worker. Keys containing `each` run on every frame. */
 	functions: Record<string, RunOnWorkerContextFn>;
+	/** Development only: show an overlay with frame rate, paint time, mode, size and status. */
+	stats: boolean;
 }
 
 export const defaultConfig: Readonly<OffscreenWebGLConfig> = Object.freeze({
@@ -35,6 +37,7 @@ export const defaultConfig: Readonly<OffscreenWebGLConfig> = Object.freeze({
 	uniformStream: null,
 	uniforms: {},
 	functions: {},
+	stats: false,
 });
 
 /** What the worker needs to build the shader pipeline. */

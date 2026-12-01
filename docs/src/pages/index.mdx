@@ -117,6 +117,7 @@ You can also load a shader with `fragmentShaderURL`. URL paths beginning with `/
 | `onError`               | `(error: OffscreenWebGLError) => void` | Called with each failure; see [Errors](#errors).                           |
 | `onReady`               | `() => void`                           | Called when the first frame is painted and after a WebGL context restore.  |
 | `runtime`               | `Runtime`                              | Render with `createRuntime({ mode })`; defaults to the shared runtime.     |
+| `stats`                 | `boolean`                              | Development only: overlay with frame rate, paint time, mode and size.      |
 | `u_<name>`              | `number \| number[]`                   | Float or float vector uniform.                                             |
 | `f_<name>`              | function                               | Run a callback in the worker; names containing `each` run every frame.     |
 

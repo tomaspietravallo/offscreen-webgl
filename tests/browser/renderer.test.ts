@@ -321,6 +321,19 @@ describe('renderer (browser)', () => {
 		await vi.waitFor(() => expect(onError).toHaveBeenCalledTimes(2));
 	});
 
+	it('takeStats counts paints since the last call and resets', () => {
+		manager = buildManager(SOLID_RED_FS);
+		manager.resize(4, 4);
+		manager.paintCanvas();
+		manager.paintCanvas();
+		const first = getOrThrow(manager.takeStats());
+		expect(first).toMatchObject({ paints: 3, paused: false, width: 4, height: 4 });
+		expect(first.maxPaintMs).toBeGreaterThanOrEqual(0);
+		expect(first.paintMs).toBeGreaterThanOrEqual(first.maxPaintMs);
+		manager.setPaused(true);
+		expect(getOrThrow(manager.takeStats())).toMatchObject({ paints: 0, paintMs: 0, maxPaintMs: 0, paused: true });
+	});
+
 	// ── checkWebGLVitals ────────────────────────────────────────────────────
 
 	it('checkWebGLVitals returns ok after a successful render', () => {

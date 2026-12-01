@@ -136,6 +136,29 @@ describe('<offscreen-webgl>', () => {
 	});
 });
 
+describe('stats overlay', () => {
+	it.each([undefined, 'main-thread'] as const)('shows live stats and can be turned off (mode: %s)', async (mode) => {
+		defineOffscreenWebGL();
+		const element = mount('<offscreen-webgl stats></offscreen-webgl>');
+		if (mode) element.runtime = createRuntime({ mode });
+		element.fragmentShader = green;
+		element.refreshRate = 60;
+		element.functions = { f_each_paint: (manager) => void manager.paintCanvas() };
+		await ready(element);
+		const overlay = () => element.querySelector<HTMLElement>('[data-offscreen-webgl-stats]');
+		await vi.waitFor(() =>
+			expect(overlay()?.textContent).toMatch(
+				/^(worker|main-thread) · [1-9]\d* fps · paint [\d.]+ ms \(max [\d.]+\)\n4×4 px · 4×4 css · ready$/
+			)
+		);
+		expect(element.style.position).toBe('relative');
+
+		element.stats = false;
+		await vi.waitFor(() => expect(overlay()).toBeNull());
+		expect(element.style.position).toBe('');
+	});
+});
+
 describe('main-thread rendering', () => {
 	it('renders an element on the main thread without a worker', async () => {
 		defineOffscreenWebGL();

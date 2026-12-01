@@ -15,6 +15,7 @@ const fixture = resolve(root, 'tests/package/fixture');
 const packages = ['core', 'react'];
 const installed = (name) => resolve(fixture, 'node_modules/@offscreen-webgl', name);
 const cacheDir = resolve(fixture, 'node_modules/.vite');
+const DEV_MARKER = 'data-offscreen-webgl-stats';
 const expected = [
 	[255, 0, 0, 255],
 	[0, 0, 255, 255],
@@ -36,7 +37,15 @@ const cases = {
 			await dev.close();
 		}
 		const outDir = resolve(fixture, 'node_modules/.dist');
-		await build({ root: fixture, cacheDir, logLevel: 'error', build: { outDir, emptyOutDir: true } });
+		// The dev server above sets NODE_ENV=development for this process; build for production explicitly.
+		const nodeEnv = process.env.NODE_ENV;
+		process.env.NODE_ENV = 'production';
+		try {
+			await build({ root: fixture, cacheDir, logLevel: 'error', build: { outDir, emptyOutDir: true } });
+		} finally {
+			process.env.NODE_ENV = nodeEnv;
+		}
+		await assertNoDevCode(outDir, 'vite build');
 		const server = await preview({ root: fixture, cacheDir, logLevel: 'error', build: { outDir }, preview: { port: 0 } });
 		try {
 			await checkPage('vite build', server.resolvedUrls.local[0]);
@@ -61,6 +70,17 @@ const cases = {
 	},
 	'element-esm': async () => {
 		const { markup } = await import(pathToFileURL(resolve(fixture, 'src/element.js')).href);
+		for (const env of ['development', 'production']) {
+			const minified = await bundle('src/element-client.js', 'esm', /@offscreen-webgl\/core\/dist\/index\.es\.js$/, {
+				env,
+				minify: true,
+			});
+			assert.equal(
+				minified.includes(DEV_MARKER),
+				env === 'development',
+				`the ${env} bundle must ${env === 'development' ? 'include' : 'drop'} the stats overlay`
+			);
+		}
 		const script = await bundle('src/element-client.js', 'esm', /node_modules\/@offscreen-webgl\/core\/dist\/index\.es\.js$/);
 		await serve(
 			() => markup,
@@ -132,7 +152,15 @@ async function checkDist() {
 	}
 }
 
-async function bundle(entry, format, expectedEntry) {
+async function assertNoDevCode(dir, label) {
+	const files = (await readdir(dir, { recursive: true })).filter((file) => file.endsWith('.js'));
+	for (const file of files) {
+		const source = await readFile(join(dir, file), 'utf8');
+		assert.ok(!source.includes(DEV_MARKER), `${label}: production output ${file} must not include the stats overlay`);
+	}
+}
+
+async function bundle(entry, format, expectedEntry, { env = 'development', minify = false } = {}) {
 	const result = await esbuild({
 		absWorkingDir: fixture,
 		entryPoints: [entry],
@@ -142,7 +170,8 @@ async function bundle(entry, format, expectedEntry) {
 		write: false,
 		metafile: true,
 		logLevel: 'silent',
-		define: { 'process.env.NODE_ENV': '"development"' },
+		define: { 'process.env.NODE_ENV': JSON.stringify(env) },
+		minify,
 		// Resolve like a consumer: ignore the repository tsconfig, whose paths map the core to its source.
 		tsconfigRaw: '{}',
 	});

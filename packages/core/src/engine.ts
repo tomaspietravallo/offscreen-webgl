@@ -134,8 +134,8 @@ export function createEngine({
 			.then(ok, (cause: unknown) => err(OffscreenWebGLError.from(cause)));
 		if (method === 'destroy') forget(proxyId);
 		if (isErr(outcome)) return outcome;
-		// Renderer Results may hold WebGL objects that cannot cross the worker boundary.
-		if (isResult(outcome.value)) return isErr(outcome.value) ? err(OffscreenWebGLError.from(outcome.value.error)) : ok(undefined);
+		if (isResult(outcome.value))
+			return isErr(outcome.value) ? err(OffscreenWebGLError.from(outcome.value.error)) : ok(outcome.value.value);
 		return outcome;
 	};
 

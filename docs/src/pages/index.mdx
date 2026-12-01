@@ -279,7 +279,8 @@ Compile, link, fetch and unsupported errors during setup stop the component from
 - After a WebGL context restore, GL objects that worker callbacks created themselves are invalid and must be recreated.
 - The transferred canvas output is released when the canvas element is garbage collected.
 - Media and camera textures are not yet supported.
-- The worker ships inside the package and starts from a `blob:` URL. With a Content Security Policy, allow `worker-src blob:` or pass `runtime={createRuntime({ mode: 'main-thread' })}`. Without Web Worker or OffscreenCanvas support, rendering falls back to the main thread automatically.
+- The worker is a separate file, `@offscreen-webgl/core/worker.js`. Vite, webpack 5 and Parcel bundle it automatically; with Vite, add `optimizeDeps: { exclude: ['@offscreen-webgl/core'] }` so the dev server finds it. With esbuild or other tools, serve that file next to your bundle or pass `runtime={createRuntime({ createWorker: () => new Worker(url, { type: 'module' }) })}`. If the worker cannot load, or Web Worker or OffscreenCanvas is unsupported, rendering falls back to the main thread automatically.
+- The worker needs no `blob:` source: a Content Security Policy with `worker-src 'self'` is enough. `f_*` callbacks are compiled with `new Function`, which needs `'unsafe-eval'`.
 - The library requires the browser features listed below. The example needs WebGL enabled to render.
 
 <BrowserCompatibility />

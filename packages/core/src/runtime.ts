@@ -47,6 +47,8 @@ export function createRuntime({ mode = 'auto', createWorker }: RuntimeOptions = 
 	const sessions = new Map<string, (event: SessionEvent) => void>();
 	const canvasIds = new WeakMap<HTMLCanvasElement, string>();
 	let backend: Backend | null = null;
+	/** In `auto` mode, the choice waits until the worker script has loaded or failed to. */
+	let choosing: Promise<Result<Backend, OffscreenWebGLError>> | null = null;
 	let counter = 0;
 
 	const notify: Notify = (proxyId, event) => {
@@ -58,20 +60,29 @@ export function createRuntime({ mode = 'auto', createWorker }: RuntimeOptions = 
 
 	const released = typeof FinalizationRegistry === 'function' ? new FinalizationRegistry<string>((id) => backend?.release(id)) : null;
 
-	const start = (): Result<Backend, OffscreenWebGLError> => {
-		if (backend) return ok(backend);
-		const worker = mode === 'main-thread' ? null : workerBackend(notify, createWorker);
-		const result = worker && (mode === 'worker' || !isErr(worker)) ? worker : mainThreadBackend(notify);
-		if (!isErr(result)) backend = result.value;
-		return result;
+	const commit = <B extends Backend>(chosen: Result<B, OffscreenWebGLError>) => {
+		if (!isErr(chosen)) backend = chosen.value;
+		return chosen;
 	};
 
-	const connect = (canvas: HTMLCanvasElement): Result<Session, OffscreenWebGLError> => {
-		const started = start();
-		if (isErr(started)) return started;
-		const via = started.value;
+	/** The backend, or a promise of it while `auto` mode waits for the worker to load. */
+	const start = (): Result<Backend | Promise<Result<Backend, OffscreenWebGLError>>, OffscreenWebGLError> => {
+		if (backend) return ok(backend);
+		if (choosing) return ok(choosing);
+		if (mode === 'main-thread') return commit(mainThreadBackend(notify));
+		const worker = workerBackend(notify, createWorker);
+		if (mode === 'worker') return commit(worker);
+		if (isErr(worker)) return commit(mainThreadBackend(notify));
+		choosing = worker.value.loaded.then((loaded) => {
+			if (loaded) return commit(ok(worker.value));
+			worker.value.terminate();
+			return commit(mainThreadBackend(notify));
+		});
+		return ok(choosing);
+	};
 
-		// The worker takes control of a canvas once; on the main thread the engine draws into it directly.
+	// The worker takes control of a canvas once; on the main thread the engine draws into it directly.
+	const attach = (via: Backend, canvas: HTMLCanvasElement, proxyId: string): Result<void, OffscreenWebGLError> => {
 		let canvasId = canvasIds.get(canvas);
 		let output: EngineInit['output'];
 		if (!canvasId) {
@@ -84,10 +95,31 @@ export function createRuntime({ mode = 'auto', createWorker }: RuntimeOptions = 
 			canvasIds.set(canvas, (canvasId = `canvas-${++counter}`));
 			released?.register(canvas, canvasId);
 		}
+		return via.init({ proxyId, canvasId, output, width: canvas.width, height: canvas.height });
+	};
 
+	const connect = (canvas: HTMLCanvasElement): Result<Session, OffscreenWebGLError> => {
+		const started = start();
+		if (isErr(started)) return started;
 		const proxyId = `session-${++counter}`;
-		const initialized = via.init({ proxyId, canvasId, output, width: canvas.width, height: canvas.height });
-		if (isErr(initialized)) return initialized;
+
+		// Calls made before the backend is chosen wait for it, in order; later calls go straight through.
+		let via: Backend | null = null;
+		let waiting: Promise<Result<Backend, OffscreenWebGLError>> | null = null;
+		if (started.value instanceof Promise) {
+			waiting = started.value.then((chosen) => {
+				if (isErr(chosen)) return chosen;
+				const attached = attach(chosen.value, canvas, proxyId);
+				if (isErr(attached)) return attached;
+				return ok((via = chosen.value));
+			});
+		} else {
+			const attached = attach(started.value, canvas, proxyId);
+			if (isErr(attached)) return attached;
+			via = started.value;
+		}
+		const send = <A>(run: (via: Backend) => Promise<Result<A, OffscreenWebGLError>>): Promise<Result<A, OffscreenWebGLError>> =>
+			via ? run(via) : waiting!.then((chosen) => (isErr(chosen) ? chosen : run(chosen.value)));
 
 		const listeners = new Set<(event: SessionEvent) => void>();
 		let alive = true;
@@ -99,14 +131,14 @@ export function createRuntime({ mode = 'auto', createWorker }: RuntimeOptions = 
 		const base = {
 			id: proxyId,
 			runOnContext: (key: string, fn: RunOnWorkerContextFn, onEachFrame = false) =>
-				alive ? via.run(proxyId, key, fn.toString(), onEachFrame) : destroyed(),
+				alive ? send((via) => via.run(proxyId, key, fn.toString(), onEachFrame)) : destroyed(),
 			subscribe: (listener: (event: SessionEvent) => void) => (listeners.add(listener), () => void listeners.delete(listener)),
 			destroy: () => {
 				if (!alive) return Promise.resolve(unit);
 				alive = false;
 				sessions.delete(proxyId);
 				listeners.clear();
-				return via.call(proxyId, 'destroy', []);
+				return send((via) => via.call(proxyId, 'destroy', []));
 			},
 		};
 
@@ -115,7 +147,7 @@ export function createRuntime({ mode = 'auto', createWorker }: RuntimeOptions = 
 				prop in target
 					? target[prop as keyof typeof target]
 					: typeof prop === 'string' && isRemoteMethod(prop)
-						? (...args: unknown[]) => (alive ? via.call(proxyId, prop, args) : destroyed())
+						? (...args: unknown[]) => (alive ? send((via) => via.call(proxyId, prop, args)) : destroyed())
 						: undefined,
 		});
 		return ok(session as unknown as Session);

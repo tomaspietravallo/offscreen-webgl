@@ -21,9 +21,18 @@ const expected = [
 	[0, 0, 255, 255],
 ];
 
+const STRICT_CSP = "script-src 'self'; worker-src 'self'";
+
 const cases = {
 	'client-esm': async () => {
-		const dev = await createServer({ root: fixture, cacheDir, logLevel: 'error', optimizeDeps: { force: true }, server: { port: 0 } });
+		// Pre-bundling moves the core away from its worker.js, so Vite apps exclude it (see the README).
+		const dev = await createServer({
+			root: fixture,
+			cacheDir,
+			logLevel: 'error',
+			optimizeDeps: { force: true, exclude: ['@offscreen-webgl/core'] },
+			server: { port: 0 },
+		});
 		await dev.listen();
 		try {
 			await checkPage('vite dev', dev.resolvedUrls.local[0]);
@@ -190,7 +199,14 @@ async function serve(render, script, type, run) {
 	const page = `<!doctype html><html><head><meta charset="utf-8"><link rel="icon" href="data:,"></head><body><div id="root">${html}</div><script ${type === 'module' ? 'type="module" ' : ''}src="/app.js"></script></body></html>`;
 	const server = createHttpServer((request, response) => {
 		if (request.url === '/app.js') response.writeHead(200, { 'content-type': 'text/javascript' }).end(script);
-		else if (request.url === '/') response.writeHead(200, { 'content-type': 'text/html' }).end(page);
+		// esbuild does not bundle workers: serve the core's worker next to the bundle, as an app would.
+		else if (request.url === '/worker.js')
+			readFile(join(installed('core'), 'dist/worker.js')).then((worker) =>
+				response.writeHead(200, { 'content-type': 'text/javascript' }).end(worker)
+			);
+		// No `blob:`, `data:` or `unsafe-eval`: the worker must load as a same-origin file.
+		else if (request.url === '/')
+			response.writeHead(200, { 'content-type': 'text/html', 'content-security-policy': STRICT_CSP }).end(page);
 		else response.writeHead(404).end();
 	});
 	await new Promise((ready) => server.listen(0, '127.0.0.1', ready));
@@ -209,6 +225,9 @@ async function checkPage(mode, url) {
 	page.on('console', (message) => message.type() === 'error' && problems.push(`console error: ${message.text()}`));
 	page.on('requestfailed', (request) => problems.push(`request failed: ${request.url()}`));
 	page.on('response', (response) => response.status() >= 400 && problems.push(`HTTP ${response.status()}: ${response.url()}`));
+	// The page must render in the worker, not in the main-thread fallback.
+	const workers = [];
+	page.on('worker', (worker) => workers.push(worker.url()));
 	try {
 		await page.goto(url);
 		const readPixels = () =>
@@ -230,6 +249,7 @@ async function checkPage(mode, url) {
 		}
 		assert.deepEqual(problems, [], `${label}: ${problems.join('\n')}`);
 		assert.equal(pixels.length, 3, `${label}: rendered canvases`);
+		assert.equal(workers.length, 1, `${label}: one rendering worker (got ${workers.join(', ') || 'none'})`);
 		assert.ok(pixels[2], `${label}: default shader canvas ready`);
 		assert.deepEqual(pixels.slice(0, 2), expected, `${label}: rendered pixels`);
 		console.log(`${label}: ok`);

@@ -17,6 +17,7 @@
 			"import": "./dist/index.es.js",
 			"require": "./dist/index.cjs"
 		},
+		"./worker.js": "./dist/worker.js",
 		"./package.json": "./package.json"
 	},
 	"main": "./dist/index.cjs",

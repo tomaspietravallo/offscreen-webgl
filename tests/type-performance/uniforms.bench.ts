@@ -60,6 +60,22 @@ void main() {
 `>;
 }).types([6475, 'instantiations']);
 
+bench('GLSL ES 3.00 shader with matrices and arrays', () => {
+	return null as unknown as UniformsOfSource<`#version 300 es
+precision highp float;
+uniform vec2 u_resolution;
+uniform mat3 u_transform;
+uniform int u_count;
+uniform bool u_enabled;
+uniform vec4 u_palette[4];
+out vec4 color;
+void main() {
+  vec2 uv = (u_transform * vec3(gl_FragCoord.xy / u_resolution, 1.)).xy;
+  color = u_enabled ? u_palette[u_count] * uv.x : vec4(0.);
+}
+`>;
+}).types([6637, 'instantiations']);
+
 bench('grouped shader inference', () => {
 	return null as unknown as ShaderUniformProps<
 		`uniform vec2 u_offset; void main() { gl_Position = vec4(u_offset, 0., 1.); }`,

@@ -1,7 +1,7 @@
 /** Types inferred from the supported subset of GLSL ES uniform declarations. */
 // `{}` is the empty map that the type-level parser accumulates into with `Merge`; it is intentional here.
 /* eslint-disable @typescript-eslint/no-empty-object-type */
-export type UniformValue = number | readonly number[];
+export type UniformValue = number | boolean | readonly (number | boolean)[];
 type DynamicUniforms = { [name: `u_${string}`]: UniformValue | undefined };
 type UnknownSource = { readonly __unknownShader: unique symbol };
 type Space = ' ' | '\n' | '\r' | '\t';
@@ -95,15 +95,50 @@ type BlockComment<S extends string, T extends string[], B extends 1[]> = string 
 				? BlockComment<R, T, [...B, 1]>
 				: UnknownSource;
 
-type GlslValue<T extends string> = T extends 'float'
-	? number
-	: T extends 'vec2'
-		? readonly [number, number]
-		: T extends 'vec3'
-			? readonly [number, number, number]
-			: T extends 'vec4'
-				? readonly [number, number, number, number]
-				: never;
+type F = number;
+type B = boolean | number;
+type F4 = readonly [F, F, F, F];
+type F6 = readonly [F, F, F, F, F, F];
+type F8 = readonly [F, F, F, F, F, F, F, F];
+type F9 = readonly [F, F, F, F, F, F, F, F, F];
+type F12 = readonly [F, F, F, F, F, F, F, F, F, F, F, F];
+type F16 = readonly [F, F, F, F, F, F, F, F, F, F, F, F, F, F, F, F];
+// Matrices are flat and column-major: `matCxR` has C columns of R rows.
+interface GlslTypes {
+	float: F;
+	int: F;
+	uint: F;
+	bool: B;
+	vec2: readonly [F, F];
+	vec3: readonly [F, F, F];
+	vec4: F4;
+	ivec2: readonly [F, F];
+	ivec3: readonly [F, F, F];
+	ivec4: F4;
+	uvec2: readonly [F, F];
+	uvec3: readonly [F, F, F];
+	uvec4: F4;
+	bvec2: readonly [B, B];
+	bvec3: readonly [B, B, B];
+	bvec4: readonly [B, B, B, B];
+	mat2: F4;
+	mat3: F9;
+	mat4: F16;
+	mat2x2: F4;
+	mat2x3: F6;
+	mat2x4: F8;
+	mat3x2: F6;
+	mat3x3: F9;
+	mat3x4: F12;
+	mat4x2: F8;
+	mat4x3: F12;
+	mat4x4: F16;
+}
+// `uniform T u_x[N]` is recorded as `T[]` and takes a flat array of any length.
+type GlslArrays = {
+	[K in keyof GlslTypes as `${K}[]`]: GlslTypes[K] extends readonly (infer C)[] ? readonly C[] : readonly GlslTypes[K][];
+};
+type GlslValue<T extends string> = T extends keyof GlslTypes ? GlslTypes[T] : T extends keyof GlslArrays ? GlslArrays[T] : never;
 type Add<M, Name extends string, Type extends string> = Name extends 'u_resolution'
 	? Type extends 'vec2'
 		? M
@@ -123,17 +158,20 @@ type Declarators<T extends string[], Type extends string, M> = T extends [
 	...infer Rest extends string[],
 ]
 	? ValidName<Name> extends true
-		? Add<M, Name, Type> extends infer Next
-			? Next extends UnknownSource
-				? Next
-				: Separator extends ';'
-					? Scan<Rest, Next>
-					: Separator extends ','
-						? Declarators<Rest, Type, Next>
-						: UnknownSource
-			: never
+		? Separator extends '['
+			? Rest extends [string, ']', infer After extends string, ...infer Tail extends string[]]
+				? Declarator<Add<M, Name, `${Type}[]`>, After, Tail, Type>
+				: UnknownSource
+			: Declarator<Add<M, Name, Type>, Separator, Rest, Type>
 		: UnknownSource
 	: UnknownSource;
+type Declarator<Next, Separator extends string, Rest extends string[], Type extends string> = Next extends UnknownSource
+	? Next
+	: Separator extends ';'
+		? Scan<Rest, Next>
+		: Separator extends ','
+			? Declarators<Rest, Type, Next>
+			: UnknownSource;
 type Declaration<T extends string[], M> = T extends [infer Type extends string, ...infer Rest extends string[]]
 	? Type extends 'lowp' | 'mediump' | 'highp'
 		? Declaration<Rest, M>
@@ -219,11 +257,22 @@ type Parse<S extends string> =
 		? StripComments<S> extends infer Clean
 			? Clean extends string
 				? Clean extends `${string}#${string}`
-					? UnknownSource
+					? WithoutVersion<Clean> extends infer Body extends string
+						? Body extends `${string}#${string}`
+							? UnknownSource
+							: ExtractUniforms<Body>
+						: UnknownSource
 					: ExtractUniforms<Clean>
 				: UnknownSource
 			: UnknownSource
 		: UnknownSource;
+type IsBlank<S extends string> = S extends '' ? true : S extends `${Space}${infer Rest}` ? IsBlank<Rest> : false;
+// A leading `#version` line is allowed; any other preprocessor directive makes the source dynamic.
+type WithoutVersion<S extends string> = S extends `${infer Before}#version${string}\n${infer Body}`
+	? IsBlank<Before> extends true
+		? Body
+		: UnknownSource
+	: UnknownSource;
 type Merge<A, B> = A extends UnknownSource
 	? UnknownSource
 	: B extends UnknownSource

@@ -25,3 +25,6 @@
 
 # Vitest browser-mode failure screenshots
 **/__screenshots__/
+
+# Visual test failures (actual and diff images)
+/tests/visual/output/

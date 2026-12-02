@@ -1,7 +1,7 @@
 /**
  * A surface is one WebGL context shared by many renderers. Each renderer draws into the bottom-left
  * corner at its own size, and the surface keeps the backing canvas just large enough for the
- * largest active renderer. This replaces a static `WeakMap<canvas, Set<manager>>`.
+ * largest active renderer.
  */
 import { OffscreenWebGLError } from '../errors';
 import { err, ok, type Result } from '../fx/result';
@@ -26,8 +26,6 @@ export interface Surface {
 	readonly gl: GL;
 	/** Whether `gl` is a WebGL2 context. */
 	readonly webgl2: boolean;
-	/** Number of renderers currently attached to this surface. */
-	readonly renderers: number;
 	claim(demand: SurfaceDemand): SurfaceClaim;
 	/** Grows or shrinks the backing canvas to fit the current demands. */
 	fit(): void;
@@ -69,9 +67,6 @@ export function createSurface(canvas: SurfaceCanvas, { webgl2 = false }: { webgl
 		canvas,
 		gl,
 		webgl2,
-		get renderers() {
-			return demands.size;
-		},
 		claim(initial) {
 			const claim: SurfaceClaim = {
 				update: (demand) => void (demands.has(claim) && demands.set(claim, demand)),

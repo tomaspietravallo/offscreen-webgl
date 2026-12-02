@@ -99,7 +99,12 @@ describe('uniform streams', () => {
 		expect(() => stream.set('u_unknown', 1)).toThrow('not declared');
 		// @ts-expect-error scalar uniform
 		expect(() => stream.set('u_scroll', [1])).toThrow('shape');
+		// @ts-expect-error Built-in uniforms are reserved.
 		expect(() => createUniformStream({ u_resolution: [1, 2] })).toThrow('Cannot stream');
+		// @ts-expect-error Built-in uniforms are reserved.
+		expect(() => createUniformStream({ u_time: 1 })).toThrow('Cannot stream');
+		// @ts-expect-error Built-in uniforms are reserved.
+		expect(() => createUniformStream({ u_frame: 1 })).toThrow('Cannot stream');
 		expect(() => createUniformStream({ u_empty: [] })).toThrow('non-empty array');
 		expect(() => createUniformStream({ u_mouse: new Array<number>(2) })).toThrow('non-empty array');
 		expect(() => stream.set('u_mouse', new Array<number>(2))).toThrow('shape');

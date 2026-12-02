@@ -5,7 +5,7 @@
  */
 import type { OffscreenWebGLError } from '../errors';
 import { getDefaultRuntime, type Runtime } from '../runtime';
-import { isUniformName, parseUniformAttribute, type UniformRecord } from '../uniforms';
+import { isManagedUniform, isUniformName, parseUniformAttribute, type UniformRecord } from '../uniforms';
 import { defaultConfig, type OffscreenWebGLConfig } from './config';
 import { createController, type Controller, type ViewState } from './controller';
 
@@ -140,7 +140,7 @@ export function createOffscreenWebGLElement(): OffscreenWebGLElementConstructor 
 		private readUniformAttributes() {
 			const uniforms: UniformRecord = {};
 			for (const { name, value } of Array.from(this.attributes)) {
-				if (!isUniformName(name)) continue;
+				if (!isUniformName(name) || isManagedUniform(name)) continue;
 				const parsed = parseUniformAttribute(name, value);
 				if (parsed._tag === 'Ok') uniforms[name] = parsed.value;
 				else this.emitError(parsed.error);

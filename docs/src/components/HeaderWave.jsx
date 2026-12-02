@@ -11,9 +11,9 @@ void main() {
   float d = length(p) * 0.045 * (1.0 - fade);
   float height = mix(0.35, 0.12, fade);
   vec3 color = vec3(
-    0.025 / abs(p.y + sin((p.x * (1.0 + d) + u_time) * 0.8) * height),
-    0.025 / abs(p.y + sin((p.x + u_time) * 0.8) * height),
-    0.025 / abs(p.y + sin((p.x * (1.0 - d) + u_time) * 0.8) * height)
+    0.025 / abs(p.y + sin((p.x * (1.0 + d) + u_time / 5.0) * 0.8) * height),
+    0.025 / abs(p.y + sin((p.x + u_time / 5.0) * 0.8) * height),
+    0.025 / abs(p.y + sin((p.x * (1.0 - d) + u_time / 5.0) * 0.8) * height)
   );
   gl_FragColor = vec4(min(color * 0.45, vec3(0.45)), 1.0);
 }`;
@@ -22,14 +22,7 @@ export default function HeaderWave() {
 	return (
 		<div className="header-wave" aria-hidden="true">
 			<div className="header-wave-render">
-				<OffscreenWebGL
-					fragmentShader={shader}
-					refreshRate={20}
-					f_each_animate={(manager, frame, time) => {
-						manager.updateUniform('u_time', time / 5000);
-						manager.paintCanvas();
-					}}
-				/>
+				<OffscreenWebGL fragmentShader={shader} refreshRate={20} />
 			</div>
 		</div>
 	);

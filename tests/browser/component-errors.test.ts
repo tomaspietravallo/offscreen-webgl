@@ -55,25 +55,11 @@ describe('OffscreenWebGL errors', () => {
 		expect(onError.mock.calls[0][0].cause).toBeInstanceOf(Error);
 	});
 
-	it('calls onReady and logs a failing frame callback once when onError is not set', async () => {
-		const onReady = vi.fn();
+	it('logs an unhandled compile error', async () => {
 		const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-		const canvas = mount({
-			onReady,
-			refreshRate: 120,
-			f_each_fail: () => {
-				throw new Error('nope');
-			},
-		});
-		await vi.waitFor(() => expect(onReady).toHaveBeenCalledTimes(1));
-		await vi.waitFor(() => expect(consoleError).toHaveBeenCalledTimes(1));
-		await new Promise((resolve) => setTimeout(resolve, 150));
+		const canvas = mount({ fragmentShader: broken });
+		await vi.waitFor(() => expect(canvas().dataset.error).toBe('true'));
 		expect(consoleError).toHaveBeenCalledTimes(1);
-		const error = consoleError.mock.calls[0][1] as OffscreenWebGLError;
-		expect(error).toMatchObject({ kind: 'callback', message: 'f_each_fail threw' });
-		expect(error.cause).toBeInstanceOf(Error);
-		expect((error.cause as Error).message).toBe('nope');
-		expect(canvas().dataset.error).toBe('true');
-		expect(canvas().dataset.ready).toBe('true');
+		expect(consoleError.mock.calls[0][1]).toMatchObject({ kind: 'compile' });
 	});
 });

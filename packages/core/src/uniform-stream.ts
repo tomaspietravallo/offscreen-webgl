@@ -1,5 +1,5 @@
 import { OffscreenWebGLError } from './errors';
-import type { UniformComponent, UniformRecord, WebGLUniformName } from './uniforms';
+import { isManagedUniform, type NoManagedUniforms, type UniformComponent, type UniformRecord, type WebGLUniformName } from './uniforms';
 
 /** Booleans are stored as 0 or 1. Vectors, matrices and arrays are flat. */
 export type UniformStreamValue = UniformComponent | ArrayLike<UniformComponent>;
@@ -60,7 +60,7 @@ const invalid = (message: string) => new OffscreenWebGLError('invalid-input', me
 
 function layoutOf(initial: UniformValues): Layout {
 	return Object.entries(initial).map(([name, value]) => {
-		if (!name.startsWith('u_') || name === 'u_resolution') throw invalid(`Cannot stream uniform ${name}`);
+		if (!name.startsWith('u_') || isManagedUniform(name)) throw invalid(`Cannot stream uniform ${name}`);
 		const length = isComponent(value) ? 0 : isVector(value) && value.length > 0 ? value.length : -1;
 		if (length < 0 || !matchesShape(value, length)) {
 			throw invalid(`Uniform ${name} must be a number, a boolean, or a non-empty array of them`);
@@ -88,7 +88,7 @@ const snapshotOf = (values: Snapshot): Snapshot =>
  * Creates a stream of uniform values. The initial values fix the set of uniforms and their shapes.
  * Throws an `invalid-input` error for undeclared uniforms or shape changes (programmer errors).
  */
-export function createUniformStream<const T extends UniformValues>(initial: T): UniformStream<T> {
+export function createUniformStream<const T extends UniformValues>(initial: T & NoManagedUniforms): UniformStream<T> {
 	const layout = layoutOf(initial);
 	const shapes = new Map(layout);
 	const data = new Float64Array(slotCount(layout));

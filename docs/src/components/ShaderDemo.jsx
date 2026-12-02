@@ -17,9 +17,9 @@ void main() {
   float bx = p.x * (1.0 - d);
 
   gl_FragColor = vec4(
-    0.05 / abs(p.y + sin((rx + u_time) * u_xScale) * u_yScale),
-    0.05 / abs(p.y + sin((gx + u_time) * u_xScale) * u_yScale),
-    0.05 / abs(p.y + sin((bx + u_time) * u_xScale) * u_yScale),
+    0.05 / abs(p.y + sin((rx + u_time / 5.0) * u_xScale) * u_yScale),
+    0.05 / abs(p.y + sin((gx + u_time / 5.0) * u_xScale) * u_yScale),
+    0.05 / abs(p.y + sin((bx + u_time / 5.0) * u_xScale) * u_yScale),
     1.0
   );
 }`;
@@ -31,16 +31,7 @@ export default function ShaderDemo() {
 	return (
 		<div className="demo">
 			<div className="demo-canvas" aria-label="Animated rainbow wave rendered with WebGL">
-				<OffscreenWebGL
-					fragmentShader={shader}
-					u_xScale={frequency}
-					u_yScale={height}
-					u_aberration={aberration}
-					f_each_animate={(manager, frame, time) => {
-						manager.updateUniform('u_time', time / 5000);
-						manager.paintCanvas();
-					}}
-				/>
+				<OffscreenWebGL fragmentShader={shader} u_xScale={frequency} u_yScale={height} u_aberration={aberration} />
 			</div>
 			<div className="demo-controls">
 				<div className="sliders">

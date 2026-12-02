@@ -9,16 +9,14 @@
 import { isDataCloneError, OffscreenWebGLError } from '../errors';
 import type { Runtime, Session } from '../runtime';
 import type { FrameTask } from '../frame-scheduler';
-import { diffUniforms, isEmpty, type UniformRecord } from '../uniforms';
-import { isErr, map, type Result } from '../fx/result';
+import { diffUniforms, isEmpty, isManagedUniform, type UniformRecord } from '../uniforms';
+import { isErr, type Result } from '../fx/result';
 import { acquireRelease, createScope, createSerialScope, delay, listen, type Scope, type SerialScope } from '../fx/scope';
 import { startStatsOverlay } from './stats-overlay';
 import {
 	defaultConfig,
-	functionSources,
 	pixelSize,
 	planShaders,
-	runsEachFrame,
 	shaderKey,
 	validateRefreshRate,
 	type FragmentPlan,
@@ -62,7 +60,6 @@ export interface Controller {
 interface Sent {
 	shaders: string;
 	uniforms: UniformRecord;
-	functions: Record<string, string>;
 	refreshRate: number;
 }
 
@@ -123,7 +120,8 @@ export function createController(options: ControllerOptions): Controller {
 	/** Set when a shader input changed identity, so flush only serialises shaders when needed. */
 	let shadersDirty = false;
 
-	const effectiveUniforms = (): UniformRecord => ({ ...attributeUniforms, ...config.uniforms });
+	const effectiveUniforms = (): UniformRecord =>
+		Object.fromEntries(Object.entries({ ...attributeUniforms, ...config.uniforms }).filter(([name]) => !isManagedUniform(name)));
 
 	const setState = (patch: Partial<ViewState>) => {
 		const next = { ...state, ...patch };
@@ -204,7 +202,6 @@ export function createController(options: ControllerOptions): Controller {
 					const size = pixelSize(width, height, globalThis.devicePixelRatio || 1);
 					if (!size || (conn.size[0] === size[0] && conn.size[1] === size[1])) return;
 					conn.size = size;
-					fire(scope, conn.session.updateUniform('u_resolution', size));
 					void conn.session.resize(size[0], size[1]).then((result) => {
 						if (isErr(result) && !scope.closed) report(result.error, true);
 					});
@@ -323,13 +320,6 @@ export function createController(options: ControllerOptions): Controller {
 			fire(conn.scope, session.paintCanvas());
 		}
 
-		Object.entries(config.functions).forEach(([key, fn]) => {
-			const source = fn.toString();
-			if (sent.functions[key] === source) return;
-			sent.functions = { ...sent.functions, [key]: source };
-			fire(conn.scope, session.runOnContext(key, fn, runsEachFrame(key)));
-		});
-
 		if (!Object.is(sent.refreshRate, config.refreshRate)) {
 			const rate = validateRefreshRate(config.refreshRate);
 			if (isErr(rate)) report(rate.error, false);
@@ -358,7 +348,6 @@ export function createController(options: ControllerOptions): Controller {
 		const { session, size } = conn;
 		const sentShaders = shaderKey(config);
 		const uniforms = effectiveUniforms();
-		const functions = config.functions;
 		const plans = planShaders(config);
 		// An invalid refresh rate is not fatal: report it and keep the default.
 		const rate = validateRefreshRate(config.refreshRate);
@@ -370,18 +359,14 @@ export function createController(options: ControllerOptions): Controller {
 			: await firstFailure([
 					...shaderSteps(session, plans.value),
 					session.updateUniforms(uniforms),
-					...Object.entries(functions).map(([key, fn]) =>
-						session.runOnContext(key, fn, runsEachFrame(key)).then(map((): void => undefined))
-					),
 					session.setFrameRate(refreshRate),
-					session.updateUniform('u_resolution', size),
 					session.resize(size[0], size[1]),
 				]);
 		if (conn.scope.closed) return;
 		// Record what was sent even on failure, so a later fix (e.g. a corrected shader) is diffed and applied.
 		conn.sent = isErr(plans)
-			? { shaders: sentShaders, uniforms: {}, functions: {}, refreshRate: -1 }
-			: { shaders: sentShaders, uniforms: { ...uniforms }, functions: functionSources(functions), refreshRate: config.refreshRate };
+			? { shaders: sentShaders, uniforms: {}, refreshRate: -1 }
+			: { shaders: sentShaders, uniforms: { ...uniforms }, refreshRate: config.refreshRate };
 		if (failure) report(failure, true);
 		else becomeReady();
 		// Pick up anything that changed while loading, and start the side effects.
@@ -449,6 +434,7 @@ export function createController(options: ControllerOptions): Controller {
 			// `undefined` restores a key's default. Unchanged values are ignored entirely.
 			let next: OffscreenWebGLConfig | null = null;
 			for (const key in patch) {
+				if (!Object.prototype.hasOwnProperty.call(defaultConfig, key)) continue;
 				const name = key as keyof OffscreenWebGLConfig;
 				const value = patch[name] ?? defaultConfig[name];
 				if (Object.is(value, config[name])) continue;

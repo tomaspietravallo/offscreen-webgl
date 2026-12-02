@@ -54,8 +54,6 @@ export function createWorkerHost(post: (reply: Reply) => void): { dispatch(comma
 				return engine.init(command);
 			case 'CALL_METHOD':
 				return void engine.call(command.proxyId, command.method, command.args).then(answer(command.id));
-			case 'EVAL_FN':
-				return void engine.run(command.proxyId, command.key, command.fn, command.onEachFrame).then(answer(command.id));
 		}
 	};
 

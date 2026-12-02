@@ -92,15 +92,7 @@ describe.each<Exclude<RuntimeMode, 'auto'>>(['worker', 'main-thread'])('WebGL2 (
 			expect(pixel(modern.canvas)).toEqual([255, 0, 0, 255]);
 			expect(pixel(legacy.canvas)).toEqual([255, 0, 0, 255]);
 		});
-		const kind = (session: Session) =>
-			unwrap(
-				session.runOnContext('kind', (manager) => [
-					manager.surface.webgl2,
-					manager.getGLContext() instanceof WebGL2RenderingContext,
-				])
-			);
-		await expect(kind(modern.session)).resolves.toEqual([true, true]);
-		await expect(kind(legacy.session)).resolves.toEqual([false, false]);
+		await expect(unwrap(legacy.session.setFragmentShaders([red300]))).rejects.toMatchObject({ kind: 'compile' });
 	});
 
 	it('ping-pongs ES 3.00 passes, and mixes ES 1.00 and ES 3.00 passes with default vertex shaders', async () => {
@@ -110,6 +102,19 @@ describe.each<Exclude<RuntimeMode, 'auto'>>(['worker', 'main-thread'])('WebGL2 (
 			expect(pixel(modern.canvas, 1, 1)).toEqual([0, 0, 255, 255]);
 			expect(pixel(mixed.canvas, 1, 1)).toEqual([0, 0, 255, 255]);
 		});
+	});
+
+	it('animates when a built-in frame uniform is active only in an intermediate pass', async () => {
+		const animated300 = `#version 300 es
+precision highp float;
+uniform highp uint u_frame;
+out vec4 color;
+void main() { color = vec4(u_frame == 0u ? 0.0 : 1.0, 0., 0., 1.); }`;
+		const { canvas, session } = await create([[animated300], [blueFromRed300]]);
+		await vi.waitFor(() => expect(pixel(canvas)).toEqual([0, 0, 255, 255]));
+
+		await expect(unwrap(session.updateUniform('u_frame', 0))).rejects.toMatchObject({ kind: 'invalid-input' });
+		await unwrap(session.checkWebGLVitals());
 	});
 
 	it('uploads uint, uvec, bool, square and non-square matrix, and int array uniforms', async () => {

@@ -20,10 +20,8 @@ describe.each<Exclude<RuntimeMode, 'auto'>>(['worker', 'main-thread'])('runtime 
 	it('orders calls and resolves shader errors as values', async () => {
 		const session = connect();
 		try {
-			const results = await Promise.all([
-				session.setVertexShader(DEFAULT_VS_SHADER),
-				session.setFragmentShaders([DEFAULT_FS_SHADER]),
-			]);
+			const vertexURL = `data:text/plain,${encodeURIComponent(DEFAULT_VS_SHADER)}`;
+			const results = await Promise.all([session.setRemoteVertexShader(vertexURL), session.setFragmentShaders([DEFAULT_FS_SHADER])]);
 			expect(results.map((result) => result._tag)).toEqual(['Ok', 'Ok']);
 			expect((await session.setupWholeScreenQuad())._tag).toBe('Ok');
 			expect((await session.paintCanvas())._tag).toBe('Ok');
@@ -37,73 +35,10 @@ describe.each<Exclude<RuntimeMode, 'auto'>>(['worker', 'main-thread'])('runtime 
 		}
 	});
 
-	it('waits for asynchronous callbacks before processing later calls', async () => {
-		const session = connect();
-		try {
-			const first = session.runOnContext('first', async () => {
-				await new Promise((resolve) => setTimeout(resolve, 30));
-				(globalThis as any).sessionOrder = 42;
-			});
-			const second = session.runOnContext('second', () => (globalThis as any).sessionOrder);
-			await first;
-			await expect(second).resolves.toEqual({ _tag: 'Ok', value: 42 });
-		} finally {
-			delete (globalThis as any).sessionOrder;
-			await session.destroy();
-		}
-	});
-
-	it('returns callback results without JSON encoding', async () => {
-		const session = connect();
-		try {
-			await expect(session.runOnContext('value', () => ({ value: 42 }))).resolves.toEqual({ _tag: 'Ok', value: { value: 42 } });
-		} finally {
-			await session.destroy();
-		}
-	});
-
-	it('returns call errors as values and routes frame-loop errors to the session that caused them', async () => {
-		const failing = connect();
-		const healthy = connect();
-		const events = vi.fn();
-		const healthyEvents = vi.fn();
-		failing.subscribe((event) => event.type === 'error' && events(event.error));
-		healthy.subscribe(healthyEvents);
-		try {
-			const [vertex, once] = await Promise.all([
-				failing.setVertexShader('invalid'),
-				failing.runOnContext('f_once', () => {
-					throw new Error('once');
-				}),
-				failing.runOnContext(
-					'f_each_frame',
-					() => {
-						throw new Error('every frame');
-					},
-					true
-				),
-				failing.setFrameRate(120),
-			]);
-			expect(errorOf(vertex)).toMatchObject({ kind: 'compile', message: expect.stringMatching(/^Vertex shader failed to compile/) });
-			expect(errorOf(once)).toMatchObject({ kind: 'callback', message: 'f_once threw' });
-			for (const result of [vertex, once]) expect(errorOf(result)).toBeInstanceOf(OffscreenWebGLError);
-
-			await vi.waitFor(() => expect(events).toHaveBeenCalledTimes(1));
-			await new Promise((resolve) => setTimeout(resolve, 100));
-			expect(events).toHaveBeenCalledTimes(1);
-			expect(events.mock.calls[0][0]).toMatchObject({ kind: 'callback', message: 'f_each_frame threw' });
-			await healthy.paintCanvas();
-			expect(healthyEvents).not.toHaveBeenCalled();
-		} finally {
-			await Promise.all([failing.destroy(), healthy.destroy()]);
-		}
-	});
-
 	it('exposes the same renderer method names in both modes', () => {
 		const session = connect();
 		try {
 			for (const method of REMOTE_METHODS) expect(typeof session[method]).toBe('function');
-			expect(typeof session.runOnContext).toBe('function');
 		} finally {
 			void session.destroy();
 		}

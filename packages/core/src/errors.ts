@@ -12,8 +12,6 @@ export type OffscreenWebGLErrorKind =
 	| 'fetch'
 	/** The shared WebGL context was lost. Rendering resumes when it is restored. */
 	| 'context-lost'
-	/** A user `f_*` callback threw or rejected. */
-	| 'callback'
 	/** The worker crashed, is unavailable, or a message could not be delivered. */
 	| 'worker'
 	/** A required browser feature is missing (WebGL, Worker, OffscreenCanvas, ...). */

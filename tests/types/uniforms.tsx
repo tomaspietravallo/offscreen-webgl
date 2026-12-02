@@ -38,6 +38,11 @@ const typo = <OffscreenWebGL fragmentShader={fragment} u_colour={[1, 2, 3]} />;
 const comment = <OffscreenWebGL fragmentShader={fragment} u_ignored={[1, 2, 3, 4]} />;
 // @ts-expect-error managed uniform
 const managed = <OffscreenWebGL fragmentShader={`uniform vec2 u_resolution;`} u_resolution={[1, 2]} />;
+// @ts-expect-error managed uniform with a shader literal
+const managedTime = <OffscreenWebGL fragmentShader={`uniform float u_time;`} u_time={1} />;
+// @ts-expect-error managed uniform with a shader URL
+const managedFrame = <OffscreenWebGL fragmentShaderURL="shader.glsl" u_frame={1} />;
+void [managedTime, managedFrame];
 // @ts-expect-error undeclared uniform even when no declarations exist
 const empty = <OffscreenWebGL fragmentShader={`void main() {}`} u_missing={1} />;
 const dynamic: string = Math.random() ? 'a' : 'b';

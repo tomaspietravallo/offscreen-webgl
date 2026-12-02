@@ -3,7 +3,7 @@ name: Deploy documentation
 on:
     push:
         branches: [main]
-        paths: ['docs/**', 'src/**', 'index.ts', 'vite.config.ts', '.github/workflows/docs.yml']
+        paths: ['docs/**', 'packages/*/src/**', '.github/workflows/docs.yml']
     pull_request:
         branches: [main]
     workflow_dispatch:
@@ -28,9 +28,7 @@ jobs:
                   filters: |
                       docs:
                         - 'docs/**'
-                        - 'src/**'
-                        - 'index.ts'
-                        - 'vite.config.ts'
+                        - 'packages/*/src/**'
                         - '.github/workflows/docs.yml'
             - uses: actions/checkout@v4
               if: github.event_name != 'pull_request' || steps.filter.outputs.docs == 'true'

@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
-import { OffscreenWebGL } from '../../src/offscreen-webgl/offscreen-webgl';
+import { OffscreenWebGL } from '../../packages/react/src';
 
 const gradient = `precision highp float;
 uniform vec2 u_resolution;

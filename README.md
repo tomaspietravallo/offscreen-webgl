@@ -1,34 +1,41 @@
-# @offscreen-webgl/react
+# offscreen-webgl
 
-[![npm version](https://img.shields.io/npm/v/@offscreen-webgl/react?color=blue&label=npm)](https://www.npmjs.com/package/@offscreen-webgl/react)
-[![npm downloads](https://img.shields.io/npm/dm/@offscreen-webgl/react)](https://www.npmjs.com/package/@offscreen-webgl/react)
-[![React 17+](https://img.shields.io/badge/react-17%2B-61dafb?logo=react)](https://react.dev/)
+[![@offscreen-webgl/core](https://img.shields.io/npm/v/@offscreen-webgl/core?color=blue&label=%40offscreen-webgl%2Fcore)](https://www.npmjs.com/package/@offscreen-webgl/core)
+[![@offscreen-webgl/react](https://img.shields.io/npm/v/@offscreen-webgl/react?color=blue&label=%40offscreen-webgl%2Freact)](https://www.npmjs.com/package/@offscreen-webgl/react)
 [![MIT license](https://img.shields.io/badge/license-MIT-green)](./LICENSE)
 
-Render WebGL fragment shaders in React with an OffscreenCanvas and a shared Web Worker.
+Framework-agnostic WebGL fragment shader rendering with an OffscreenCanvas and a shared Web Worker. Use the `<offscreen-webgl>` custom element anywhere, or the optional React wrapper.
 
 **[Read the documentation →](https://tomaspietravallo.github.io/offscreen-webgl/)** for the API, live examples, browser requirements, and usage guides.
 
 > [!WARNING]
-> This project is alpha software. The API may change before a stable release.
+> This project is in beta. The API may change before a stable release.
 
 ## Features
 
-- Render off the main thread, with multiple canvases sharing a WebGL context.
-- Pass shader uniforms as React props or use a uniform stream for frequent updates.
+- Render off the main thread, with multiple canvases sharing a WebGL context. Falls back to the main thread when Web Workers or OffscreenCanvas are unavailable.
+- Framework agnostic: a standard custom element, plus an optional thin React wrapper.
+- Pass uniforms as props, properties or attributes, or use a uniform stream for frequent updates.
 - Compose multiple shader passes with framebuffer effects.
+- WebGL2 and GLSL ES 3.00 (`#version 300 es`), with a WebGL1 opt-out.
+- Typed uniforms of every non-sampler GLSL type: floats, ints, uints, bools, vectors, matrices and arrays.
+- Zero dependencies.
 
-## Installation
+## Packages
+
+| Package                                                                          | Use it for                                                           |
+| -------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| [`@offscreen-webgl/core`](https://www.npmjs.com/package/@offscreen-webgl/core)   | The `<offscreen-webgl>` custom element and runtime. No dependencies. |
+| [`@offscreen-webgl/react`](https://www.npmjs.com/package/@offscreen-webgl/react) | The `OffscreenWebGL` React component. Requires React 17 or later.    |
 
 ```sh
-npm install @offscreen-webgl/react
+npm install @offscreen-webgl/core   # custom element, any framework or none
+npm install @offscreen-webgl/react  # React (installs the core too)
 ```
 
-This package was previously published as `react-offscreen-webgl`.
+Both packages are released together with the same version. `@offscreen-webgl/react` was previously published as `react-offscreen-webgl`.
 
-React 17 or later is required.
-
-## Quick start
+## React
 
 Give the component a sized parent and a GLSL fragment shader. The canvas fills its parent.
 
@@ -54,7 +61,63 @@ export default function App() {
 }
 ```
 
-The component is browser-only; in an SSR framework, load it on the client. If you use a Content Security Policy, allow `worker-src blob:`. See the [documentation](https://tomaspietravallo.github.io/offscreen-webgl/) for browser compatibility and more examples.
+`u_*` props become uniforms (typed from the shader source; matrices and arrays are flat, column-major arrays), `webgl2={false}` renders with WebGL1, and `onReady` / `onError` map to the element's events. The component renders on the server and starts on the client after hydration.
+
+The renderer supplies active `vec2 u_resolution` uniforms with the canvas size in pixels, `float u_time` with elapsed seconds, and `int`, `uint` (WebGL2), or `float u_frame` with a zero-based paint count. Time and frame values animate at `refreshRate` and pause with hidden canvases by default. All three uniforms are reserved for the renderer.
+
+## Custom element
+
+```html
+<div style="width: 400px; height: 400px">
+	<offscreen-webgl fragment-shader-url="/shader.glsl" u_speed="2" u_color="1, 0, 0"></offscreen-webgl>
+</div>
+
+<script type="module">
+	import { defineOffscreenWebGL } from '@offscreen-webgl/core';
+
+	defineOffscreenWebGL(); // registers <offscreen-webgl>; pass a name to use another tag
+
+	const element = document.querySelector('offscreen-webgl');
+	element.uniforms = { u_speed: 3 }; // properties take precedence over u_* attributes
+	element.addEventListener('ready', () => console.log('rendering'));
+	element.addEventListener('error', (event) => {
+		event.preventDefault(); // handled: skips the development console log
+		console.warn(event.detail.kind, event.detail.message);
+	});
+</script>
+```
+
+| Property                | Attribute                 | Notes                                                                                                                        |
+| ----------------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `vertexShader`          | `vertex-shader`           |                                                                                                                              |
+| `vertexShaderURL`       | `vertex-shader-url`       |                                                                                                                              |
+| `fragmentShader`        | `fragment-shader`         | Property also accepts `string[][]` for multipass groups.                                                                     |
+| `fragmentShaderURL`     | `fragment-shader-url`     | Property also accepts `string[][]`.                                                                                          |
+| `webgl2`                | `webgl2`                  | Default `true` (`unsupported` error without WebGL2). Set to `false` / `"false"` to render with WebGL1.                       |
+| `refreshRate`           | `refresh-rate`            | Maximum frames per second for automatic animation and uniform stream updates. Default 30.                                    |
+| `pauseWhenHidden`       | `pause-when-hidden`       | Default `true`. Set the attribute to `"false"` to keep rendering.                                                            |
+| `disableResizeObserver` | `disable-resize-observer` |                                                                                                                              |
+| `uniforms`              | `u_*`                     | Attribute values are `"1.5"`, `"true"` or `"1, 0, 0"` (vectors, matrices and arrays, flat). HTML lowercases attribute names. |
+| `uniformStream`         |                           | See `createUniformStream`.                                                                                                   |
+| `runtime`               |                           | See below.                                                                                                                   |
+| `stats`                 | `stats`                   | Development only: overlay with frame rate, paint time, mode, size and status.                                                |
+
+The element puts its `<canvas>` in the light DOM (reusing a child `<canvas>` if there is one) and reflects `data-loading`, `data-ready` and `data-error` on both.
+
+## Runtimes: worker or main thread
+
+By default, every element shares one runtime that renders in a Web Worker and falls back to the main thread when that is not supported. To choose explicitly:
+
+```ts
+import { createRuntime } from '@offscreen-webgl/core'; // also re-exported by @offscreen-webgl/react
+
+const runtime = createRuntime({ mode: 'main-thread' }); // 'auto' | 'worker' | 'main-thread'
+element.runtime = runtime; // or <OffscreenWebGL runtime={runtime} />
+```
+
+If the worker cannot start, `auto` mode falls back to rendering on the main thread.
+
+A Content Security Policy can allow the same-origin worker with `worker-src 'self'`.
 
 ## Project links
 

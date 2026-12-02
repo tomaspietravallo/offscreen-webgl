@@ -1,8 +1,8 @@
 import { createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
-import { OffscreenWebGL } from '../../src/offscreen-webgl/offscreen-webgl';
-import { WebGLManagerProxy } from '../../src/offscreen-webgl/proxy';
+import { OffscreenWebGL } from '../../packages/react/src';
+import { createRuntime } from '../../packages/core/src/runtime';
 
 const gradient = `precision highp float;
 uniform vec2 u_resolution;
@@ -30,6 +30,8 @@ describe('WebGL context loss', () => {
 		const container = document.createElement('div');
 		document.body.appendChild(container);
 		const root = createRoot(container);
+		const getContext = vi.spyOn(OffscreenCanvas.prototype, 'getContext');
+		const runtime = createRuntime({ mode: 'main-thread' });
 		const callbacks = {
 			gradient: { onError: vi.fn(), onReady: vi.fn() },
 			solid: { onError: vi.fn(), onReady: vi.fn() },
@@ -44,29 +46,27 @@ describe('WebGL context loss', () => {
 					createElement(
 						'div',
 						{ key: 'gradient', 'data-instance': 'gradient', style: { width: '4px', height: '4px' } },
-						createElement(OffscreenWebGL, { fragmentShader: gradient, u_blue: blue, ...callbacks.gradient })
+						createElement(OffscreenWebGL, { runtime, fragmentShader: gradient, u_blue: blue, ...callbacks.gradient })
 					),
 					createElement(
 						'div',
 						{ key: 'solid', 'data-instance': 'solid', style: { width: '4px', height: '4px' } },
-						createElement(OffscreenWebGL, { fragmentShader: solid, u_color: [0, 1, 0], ...callbacks.solid })
+						createElement(OffscreenWebGL, { runtime, fragmentShader: solid, u_color: [0, 1, 0], ...callbacks.solid })
 					),
 					createElement(
 						'div',
 						{ key: 'multipass', 'data-instance': 'multipass', style: { width: `${multipassWidth}px`, height: '4px' } },
-						createElement(OffscreenWebGL, { fragmentShader: [[red], [blueFromRed]], ...callbacks.multipass })
+						createElement(OffscreenWebGL, { runtime, fragmentShader: [[red], [blueFromRed]], ...callbacks.multipass })
 					),
 					mountLate &&
 						createElement(
 							'div',
 							{ key: 'late', 'data-instance': 'late', style: { width: '4px', height: '4px' } },
-							createElement(OffscreenWebGL, { fragmentShader: solid, u_color: [1, 0, 0], ...late })
+							createElement(OffscreenWebGL, { runtime, fragmentShader: solid, u_color: [1, 0, 0], ...late })
 						)
 				)
 			);
 		const canvas = (key: string) => container.querySelector<HTMLCanvasElement>(`[data-instance="${key}"] canvas`)!;
-		const control = new WebGLManagerProxy(document.createElement('canvas'));
-		control.onError = () => {};
 		try {
 			render(0, 4);
 			await vi.waitFor(() => {
@@ -76,11 +76,9 @@ describe('WebGL context loss', () => {
 			});
 			for (const { onReady } of Object.values(callbacks)) expect(onReady).toHaveBeenCalledTimes(1);
 
-			await control.runOnContextAsync('lose', (manager) => {
-				const extension = manager.getGLContext().getExtension('WEBGL_lose_context')!;
-				(globalThis as any).loseContextExtension = extension;
-				extension.loseContext();
-			});
+			const gl = getContext.mock.results[0].value as WebGLRenderingContext;
+			const extension = gl.getExtension('WEBGL_lose_context')!;
+			extension.loseContext();
 			await vi.waitFor(() => {
 				for (const [key, { onError }] of Object.entries(callbacks)) {
 					expect(onError).toHaveBeenCalledTimes(1);
@@ -93,9 +91,9 @@ describe('WebGL context loss', () => {
 			await vi.waitFor(() => expect(late.onReady).toHaveBeenCalledTimes(1));
 			await new Promise((resolve) => setTimeout(resolve, 100));
 			expect(canvas('multipass').width).toBe(Math.round(4 * window.devicePixelRatio));
-			await expect(control.runOnContextAsync('lost', (manager) => manager.getGLContext().isContextLost())).resolves.toBe(true);
+			expect(gl.isContextLost()).toBe(true);
 
-			await control.runOnContextAsync('restore', () => (globalThis as any).loseContextExtension.restoreContext());
+			extension.restoreContext();
 			await vi.waitFor(() => {
 				expect(pixel(canvas('gradient'), 0, canvas('gradient').height - 1)[2]).toBe(255);
 				expect(pixel(canvas('solid'), 1, 1)).toEqual([0, 255, 0, 255]);
@@ -113,7 +111,7 @@ describe('WebGL context loss', () => {
 			for (const { onError } of Object.values(callbacks)) expect(onError).toHaveBeenCalledTimes(1);
 			expect(late.onError).not.toHaveBeenCalled();
 		} finally {
-			await control.destroyAsync();
+			getContext.mockRestore();
 			root.unmount();
 			container.remove();
 		}

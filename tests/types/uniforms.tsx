@@ -1,4 +1,4 @@
-import { createUniformStream, OffscreenWebGL, type UniformStream, type UniformsOfSource } from '../../src';
+import { createUniformStream, OffscreenWebGL, type UniformStream, type UniformsOfSource } from '../../packages/react/src';
 
 const fragment = `
 precision highp float;
@@ -38,6 +38,11 @@ const typo = <OffscreenWebGL fragmentShader={fragment} u_colour={[1, 2, 3]} />;
 const comment = <OffscreenWebGL fragmentShader={fragment} u_ignored={[1, 2, 3, 4]} />;
 // @ts-expect-error managed uniform
 const managed = <OffscreenWebGL fragmentShader={`uniform vec2 u_resolution;`} u_resolution={[1, 2]} />;
+// @ts-expect-error managed uniform with a shader literal
+const managedTime = <OffscreenWebGL fragmentShader={`uniform float u_time;`} u_time={1} />;
+// @ts-expect-error managed uniform with a shader URL
+const managedFrame = <OffscreenWebGL fragmentShaderURL="shader.glsl" u_frame={1} />;
+void [managedTime, managedFrame];
 // @ts-expect-error undeclared uniform even when no declarations exist
 const empty = <OffscreenWebGL fragmentShader={`void main() {}`} u_missing={1} />;
 const dynamic: string = Math.random() ? 'a' : 'b';
@@ -73,9 +78,11 @@ const withBlockComment = `/* uniform vec4 u_bad; */ uniform /* comment */ vec2 u
 const blockOk = <OffscreenWebGL fragmentShader={withBlockComment} u_good={[1, 2]} />;
 // @ts-expect-error comment is ignored
 const blockBad = <OffscreenWebGL fragmentShader={withBlockComment} u_bad={[1, 2, 3, 4]} />;
-const array = <OffscreenWebGL fragmentShader={`uniform vec3 u_colors[3];`} u_any={1} />;
+const array = <OffscreenWebGL fragmentShader={`uniform vec3 u_colors[3];`} u_colors={[1, 0, 0, 0, 1, 0]} />;
+// @ts-expect-error arrays are typed like any other uniform
+const arrayTypo = <OffscreenWebGL fragmentShader={`uniform vec3 u_colors[3];`} u_any={1} />;
 const malformed = <OffscreenWebGL fragmentShader={`uniform float u_a; /*`} u_any={1} />;
-void [interpolatedBroad, blockOk, blockBad, array, malformed];
+void [interpolatedBroad, blockOk, blockBad, array, arrayTypo, malformed];
 
 const longSource = `xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx`;
 // @ts-expect-error Long shader bodies do not disable strict checking.
@@ -109,8 +116,46 @@ const identifierShader = `float notuniform = 1.; uniform float u_real;`;
 // @ts-expect-error uniform within an identifier is not a declaration
 const identifierBad = <OffscreenWebGL fragmentShader={identifierShader} u_missing={1} />;
 const unfinishedUniform = <OffscreenWebGL fragmentShader={`uniform float u_x`} u_other={1} />;
-const lateUnsupported = <OffscreenWebGL fragmentShader={`uniform float u_x; uniform vec3 u_array[2];`} u_other={1} />;
-void [right, fake, identifierBad, unfinishedUniform, lateUnsupported];
+const lateArray = <OffscreenWebGL fragmentShader={`uniform float u_x; uniform vec3 u_array[2];`} u_x={1} u_array={[1, 2, 3]} />;
+void [right, fake, identifierBad, unfinishedUniform, lateArray];
+
+const es300 = `#version 300 es
+precision highp float;
+uniform int u_count;
+uniform uint u_mask;
+uniform bool u_flag;
+uniform bvec2 u_flags;
+uniform ivec3 u_cell;
+uniform mat2 u_m2;
+uniform mat3x2 u_m32;
+uniform mediump float u_weights[4], u_scale;
+out vec4 color;
+void main() { color = vec4(1.); }`;
+const es300Ok = (
+	<OffscreenWebGL
+		webgl2
+		fragmentShader={es300}
+		u_count={2}
+		u_mask={3}
+		u_flag
+		u_flags={[true, 0]}
+		u_cell={[1, 2, 3]}
+		u_m2={[1, 0, 0, 1]}
+		u_m32={[1, 2, 3, 4, 5, 6]}
+		u_weights={[0.5, 0.25]}
+		u_scale={2}
+	/>
+);
+// @ts-expect-error mat2 takes 4 components
+const es300Matrix = <OffscreenWebGL fragmentShader={es300} u_m2={[1, 0, 0]} />;
+// @ts-expect-error int vectors take numbers
+const es300Ivec = <OffscreenWebGL fragmentShader={es300} u_cell={[1, 2, true]} />;
+// @ts-expect-error undeclared uniform under #version 300 es
+const es300Typo = <OffscreenWebGL fragmentShader={es300} u_counts={1} />;
+const lateVersion = <OffscreenWebGL fragmentShader={`uniform float u_a;\n#version 300 es\n`} u_any={1} />;
+const define = <OffscreenWebGL fragmentShader={`#version 300 es\n#define N 2\nuniform float u_a[N];`} u_any={1} />;
+const block = <OffscreenWebGL fragmentShader={`#version 300 es\nuniform Light { vec3 u_pos; };`} u_any={1} />;
+void [es300Ok, es300Matrix, es300Ivec, es300Typo, lateVersion, define, block];
 
 const realisticLong = `uniform vec3 u_color;
 uniform float u_time;

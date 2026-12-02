@@ -33,8 +33,18 @@ export default {
 				},
 			},
 		],
-		'@semantic-release/npm',
-		['@semantic-release/git', { assets: ['package.json'], message: 'chore(release): ${nextRelease.version} [skip ci]' }],
+		// Both packages are released together with the same version. Core publishes first, so the
+		// React package never points at a core version that is not on the registry yet.
+		['@semantic-release/npm', { pkgRoot: 'packages/core' }],
+		['@semantic-release/npm', { pkgRoot: 'packages/react' }],
+		'./scripts/release-pin-core.mjs',
+		[
+			'@semantic-release/git',
+			{
+				assets: ['packages/core/package.json', 'packages/react/package.json'],
+				message: 'chore(release): ${nextRelease.version} [skip ci]',
+			},
+		],
 		['@semantic-release/github', { successComment: false, failComment: false, releasedLabels: false, failTitle: false }],
 	],
 };

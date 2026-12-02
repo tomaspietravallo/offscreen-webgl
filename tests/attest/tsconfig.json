@@ -1,6 +1,9 @@
 {
-	"extends": "../../tsconfig.json",
-	"compilerOptions": { "noUnusedLocals": false, "noUnusedParameters": false },
-	"include": ["../../src", "./**/*.ts"],
+	"extends": "../../tsconfig.base.json",
+	"compilerOptions": {
+		"noUnusedLocals": false,
+		"noUnusedParameters": false
+	},
+	"include": ["../../packages/*/src", "./**/*.ts"],
 	"exclude": []
 }

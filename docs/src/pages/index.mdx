@@ -15,8 +15,8 @@ import { siGithub } from 'simple-icons';
 # Shaders, off the main thread.
 
 <p className="lead">
-	Render WebGL fragment shaders in React with an OffscreenCanvas and a shared Web Worker. Keep your interface responsive while your
-	visuals do their thing.
+	Framework-agnostic WebGL fragment shader rendering with an OffscreenCanvas and a shared Web Worker. Keep your interface responsive while
+	your visuals do their thing.
 </p>
 
 <div className="hero-actions">
@@ -45,7 +45,7 @@ import { siGithub } from 'simple-icons';
 
 Each component creates a canvas in the DOM. Each canvas is transferred to a shared worker, which renders the shaders using one WebGL context on an `OffscreenCanvas` and presents frames to the component canvases without involving the main thread. Each component has its own shaders, uniforms, frame rate, and buffers.
 
-<div className="feature-grid"><div><span>01</span><h3>Off the main thread</h3><p>The render loop runs in a worker, leaving the main thread free for your interface.</p></div><div><span>02</span><h3>Made for React</h3><p>Use a component and pass shader uniforms as props.</p></div><div><span>03</span><h3>One shared context</h3><p>Multiple canvases share a WebGL context, with frame transfer and memory costs.</p></div></div>
+<div className="feature-grid"><div><span>01</span><h3>Off the main thread</h3><p>The render loop runs in a worker, leaving the main thread free for your interface.</p></div><div><span>02</span><h3>Framework agnostic</h3><p>Use the custom element anywhere, or the optional React wrapper with uniforms as props.</p></div><div><span>03</span><h3>One shared context</h3><p>Multiple canvases share a WebGL context, with frame transfer and memory costs.</p></div></div>
 </section>
 
 <section id="installation">
@@ -53,13 +53,14 @@ Each component creates a canvas in the DOM. Each canvas is transferred to a shar
 
 ## Installation
 
-Install the package in a React project. React 17 or later is required.
+Install the package. It has no dependencies and works with any framework.
 
 ```bash
-npm install @offscreen-webgl/react
+npm install @offscreen-webgl/react  # React component
+npm install @offscreen-webgl/core   # custom element only, no framework
 ```
 
-The package is alpha software and its API may change. The browser must support Web Workers, OffscreenCanvas, and WebGL.
+The package is in beta and its API may change. The browser must support Web Workers, OffscreenCanvas, and WebGL.
 
 </section>
 
@@ -92,7 +93,7 @@ export default function App() {
 }
 ```
 
-You can also load a shader with `fragmentShaderURL`. URL paths beginning with `/` resolve from the site origin, so include your base path when deploying under a subdirectory. Shader and URL props are read during initialization; remount the component to replace them.
+You can also load a shader with `fragmentShaderURL`. URL paths beginning with `/` resolve from the site origin, so include your base path when deploying under a subdirectory. Changing a shader or URL prop rebuilds the pipeline in place.
 
 </section>
 
@@ -103,26 +104,28 @@ You can also load a shader with `fragmentShaderURL`. URL paths beginning with `/
 
 <div className="table-wrap">
 
-| Prop                    | Type                                   | Default / purpose                                                          |
-| ----------------------- | -------------------------------------- | -------------------------------------------------------------------------- |
-| `fragmentShader`        | `string \| string[][]`                 | Built-in UV gradient; inline fragment source or shader groups.             |
-| `fragmentShaderURL`     | `string \| string[][]`                 | Fetch fragment source from URL(s); takes precedence over inline source.    |
-| `vertexShader`          | `string`                               | Built-in passthrough vertex shader.                                        |
-| `vertexShaderURL`       | `string`                               | Fetch vertex source; takes precedence over inline source.                  |
-| `refreshRate`           | `number`                               | Render loop frequency in frames per second; default `30`.                  |
-| `disableResizeObserver` | `boolean`                              | Default `false`; disables automatic canvas resizing.                       |
-| `uniformStream`         | `UniformStream`                        | Numeric uniforms updated outside React; uses shared memory when available. |
-| `pauseWhenHidden`       | `boolean`                              | Default `true`; pauses rendering while the canvas cannot be seen.          |
-| `onError`               | `(error: OffscreenWebGLError) => void` | Called with each failure; see [Errors](#errors).                           |
-| `onReady`               | `() => void`                           | Called when the first frame is painted and after a WebGL context restore.  |
-| `u_<name>`              | `number \| number[]`                   | Float or float vector uniform.                                             |
-| `f_<name>`              | function                               | Run a callback in the worker; names containing `each` run every frame.     |
+| Prop                    | Type                                   | Default / purpose                                                                           |
+| ----------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `fragmentShader`        | `string \| string[][]`                 | Built-in UV gradient; inline fragment source or shader groups.                              |
+| `webgl2`                | `boolean`                              | Default `true`, so shaders can use `#version 300 es`; `false` uses WebGL1.                  |
+| `fragmentShaderURL`     | `string \| string[][]`                 | Fetch fragment source from URL(s); takes precedence over inline source.                     |
+| `vertexShader`          | `string`                               | Built-in passthrough matching each fragment shader's GLSL version.                          |
+| `vertexShaderURL`       | `string`                               | Fetch vertex source; takes precedence over inline source.                                   |
+| `refreshRate`           | `number`                               | Maximum frames per second for automatic animation and uniform stream updates. Default `30`. |
+| `disableResizeObserver` | `boolean`                              | Default `false`; disables automatic canvas resizing.                                        |
+| `uniformStream`         | `UniformStream`                        | Numeric uniforms updated outside React; uses shared memory when available.                  |
+| `pauseWhenHidden`       | `boolean`                              | Default `true`; pauses rendering while the canvas cannot be seen.                           |
+| `onError`               | `(error: OffscreenWebGLError) => void` | Called with each failure; see [Errors](#errors).                                            |
+| `onReady`               | `() => void`                           | Called when the first frame is painted and after a WebGL context restore.                   |
+| `runtime`               | `Runtime`                              | Render with `createRuntime({ mode })`; defaults to the shared runtime.                      |
+| `stats`                 | `boolean`                              | Development only: overlay with frame rate, paint time, mode and size.                       |
+| `u_<name>`              | `number \| boolean \| array`           | Uniform of any non-sampler type; see [Uniforms](#uniforms).                                 |
 
 </div>
 
 ### Pausing hidden components
 
-By default, a component stops its frame loop, `f_each` callbacks and repaints while its canvas cannot be seen: when it is outside the viewport or a scroll container (resuming about 100px before it scrolls back in), when the document is hidden, or when `content-visibility: auto` skips it. Uniform props and stream values that change while paused are applied when the component resumes, and it repaints immediately with the current uniforms. Set `pauseWhenHidden={false}` to keep rendering, for example when a callback must keep running in the background.
+By default, a component pauses animation, stream sampling and repaints while its canvas cannot be seen: when it is outside the viewport or a scroll container (resuming about 100px before it scrolls back in), when the document is hidden, or when `content-visibility: auto` skips it. Uniform props and stream values that change while paused are applied when the component resumes, and it repaints immediately with the current uniforms. Set `pauseWhenHidden={false}` to keep rendering while hidden.
 
 StrictMode's development remount reuses the same worker state instead of compiling the shaders twice.
 
@@ -153,7 +156,19 @@ const colorShader = `
 <OffscreenWebGL fragmentShader={colorShader} u_colour={[1, 0.4, 0.2]} u_opacity={0.8} />;
 ```
 
-Inference supports `float`, `vec2`, `vec3`, and `vec4`, optional precision qualifiers, comma-separated declarations and comments. It combines the vertex shader and all literal fragment groups. Uniforms must start with `u_`. Source that is dynamic, fetched from a URL, exceeding the bounded parser budget (up to about 4,096 characters or 128 comment/declaration scan steps), contains a preprocessor directive or uses unsupported declarations (such as arrays, matrices, samplers or structs) falls back to broad `u_*` props; these cases do not get source-based type checking. Only float and float-vector values are supported by the renderer. Shader compilation and linking are still checked at runtime.
+The renderer uploads each uniform with the call that matches its declared type, so every non-sampler type works:
+
+| GLSL type                               | Value                                                                            |
+| --------------------------------------- | -------------------------------------------------------------------------------- |
+| `float`, `int`, `uint`                  | `number`                                                                         |
+| `bool`                                  | `boolean` or `number` (sent as 0 or 1)                                           |
+| `vecN`, `ivecN`, `uvecN`, `bvecN`       | tuple of N numbers (booleans for `bvecN`)                                        |
+| `mat2`, `mat3`, `mat4`, `matCxR`        | flat, column-major tuple of 4, 9, 16 or C×R numbers                              |
+| arrays, e.g. `uniform vec3 u_colors[4]` | flat array, e.g. `[r0, g0, b0, r1, g1, b1]`; may be shorter than the declaration |
+
+`uint`, `uvecN` and non-square matrices need WebGL2. Values whose length does not fit the declaration are ignored. Booleans also work in `u_*` attributes (`u_enabled="true"`), and matrices and arrays use the same comma- or space-separated form as vectors.
+
+Inference supports all of these types, optional precision qualifiers, comma-separated declarations, comments and a leading `#version` line. It combines the vertex shader and all literal fragment groups. Uniforms must start with `u_`. Source that is dynamic, fetched from a URL, exceeding the bounded parser budget (up to about 4,096 characters or 128 comment/declaration scan steps), contains any other preprocessor directive or uses unsupported declarations (such as samplers, structs or uniform blocks) falls back to broad `u_*` props; these cases do not get source-based type checking. Shader compilation and linking are still checked at runtime.
 
 ### Streaming mouse and scroll input
 
@@ -193,9 +208,9 @@ export function MouseShader() {
 }
 ```
 
-Use `stream.set('u_scroll', progress)` for normalized scroll progress, or `stream.update({ u_mouse: [x, y], u_scroll: progress })` to publish a complete update. Updates with unchanged values are ignored. Stream values accept numbers and vectors of one to four numbers, as arrays or typed arrays such as `Float32Array`. Names and vector lengths are typed from the initial values, so `set` and `update` reject unknown names and wrong shapes at compile time, and throw at runtime. The managed `u_resolution` uniform cannot be streamed. Use a new stream to change the layout. Stream layouts are not checked against the shader source.
+Use `stream.set('u_scroll', progress)` for normalized scroll progress, or `stream.update({ u_mouse: [x, y], u_scroll: progress })` to publish a complete update. Updates with unchanged values are ignored. Stream values accept numbers, booleans (stored as 0 or 1) and non-empty arrays, so vectors, matrices and uniform arrays can be streamed, as arrays or typed arrays such as `Float32Array`. Names and vector lengths are typed from the initial values, so `set` and `update` reject unknown names and wrong shapes at compile time, and throw at runtime. The renderer supplies `u_resolution`, `u_time` and `u_frame` directly. Use a new stream to change the layout. Stream layouts are not checked against the shader source.
 
-When `crossOriginIsolated` is `true` and `SharedArrayBuffer` is available, the component sends the buffer to the worker once when attaching the stream; changing `refreshRate` does not reattach it. Subsequent updates write shared memory without `postMessage`. The worker only uploads uniforms whose values changed. The worker samples complete snapshots on its frame loop and repaints changed streams at `refreshRate`, even without a worker callback. Intermediate updates can be skipped; streams represent the latest state, not an event queue. Atomic versioning prevents partially written vectors or multi-uniform updates from being applied. Existing worker callbacks see the sampled values before running, and can still call `paintCanvas()`.
+When `crossOriginIsolated` is `true` and `SharedArrayBuffer` is available, the component sends the buffer to the worker once when attaching the stream; changing `refreshRate` does not reattach it. Subsequent updates write shared memory without `postMessage`. The worker only uploads uniforms whose values changed. The worker samples complete snapshots on its frame loop and repaints changed streams at `refreshRate`. Intermediate updates can be skipped; streams represent the latest state, not an event queue. Atomic versioning prevents partially written vectors or multi-uniform updates from being applied.
 
 Shared memory requires a secure context and cross-origin isolation. Configure your server to return these HTTP response headers for the page and worker resources:
 
@@ -206,28 +221,40 @@ Cross-Origin-Embedder-Policy: require-corp
 
 Cross-origin resources must also satisfy the embedder policy, and the `cross-origin-isolated` permissions policy must allow isolation. See the [HTML Standard's cross-origin isolation requirements](https://html.spec.whatwg.org/multipage/webappapis.html#cross-origin-isolated-capability). The library does not set these headers. Without isolation, if the browser cannot allocate or clone the buffer, or if the worker does not acknowledge it within one second, updates automatically use batched worker messages. Other worker errors put the component in its error state. The fallback coalesces pending values into one update and repaint per scheduled frame at `refreshRate`; it stops scheduling when there are no pending changes. Unmounting or replacing the stream cancels pending updates.
 
-A stream can drive multiple canvases. Replacing or removing `uniformStream` disconnects the previous stream; removing it leaves the last applied values on the canvas. Unmounting disconnects the component. Keep each uniform in either a stream, props, or worker callbacks to avoid competing writes. This transport handles numeric uniforms; camera frames and media textures need a separate API.
+A stream can drive multiple canvases. Replacing or removing `uniformStream` disconnects the previous stream; removing it leaves the last applied values on the canvas. Unmounting disconnects the component. Keep each uniform in either a stream or props to avoid competing writes. This transport handles numeric uniforms; camera frames and media textures need a separate API.
 
 </section>
 
-<section id="callbacks">
+<section id="animation">
 <div className="section-number">06</div>
 
-## Worker callbacks
+## Animating uniforms
 
-Callbacks receive the manager, frame count, and elapsed time in milliseconds. Call `paintCanvas()` to render a frame. The live example updates a time uniform this way. While a component is paused, `f_each` callbacks do not run, `paintCanvas()` does nothing, the frame count does not advance, and elapsed time excludes the paused period, so animations continue where they stopped instead of jumping ahead.
+Declare the uniforms your shader uses. The renderer discovers them in each linked program and caches their locations.
+
+| Uniform        | GLSL type                          | Value                                                              |
+| -------------- | ---------------------------------- | ------------------------------------------------------------------ |
+| `u_resolution` | `vec2`                             | Canvas width and height in device pixels.                          |
+| `u_time`       | `float`                            | Seconds since the first paint, excluding time spent paused.        |
+| `u_frame`      | `int`, `uint` (WebGL2), or `float` | Zero-based paint count. Every pass of a frame sees the same value. |
+
+An active automatic `u_time` or `u_frame` drives repaints at `refreshRate`. All three uniforms are reserved for the renderer. A shader that uses only `u_resolution` repaints on demand.
 
 ```tsx
-<OffscreenWebGL
-	fragmentShader={shader}
-	f_each_animate={(manager, frame, time) => {
-		manager.updateUniform('u_time', time / 1000);
-		manager.paintCanvas();
-	}}
-/>
+import { OffscreenWebGL } from '@offscreen-webgl/react';
+
+const shader = `
+  precision highp float;
+  uniform float u_time;
+
+  void main() {
+    gl_FragColor = vec4(vec3(0.5 + 0.5 * sin(u_time)), 1.0);
+  }
+`;
+
+<OffscreenWebGL fragmentShader={shader} />;
 ```
 
-<div className="callout"><strong>Keep callbacks self-contained.</strong> Functions are serialized and evaluated in the worker, so they cannot capture variables from their surrounding scope. Pass values through uniforms instead.</div>
 </section>
 
 <section id="multipass">
@@ -235,7 +262,7 @@ Callbacks receive the manager, frame count, and elapsed time in milliseconds. Ca
 
 ## Multi-pass rendering
 
-Pass nested arrays to `fragmentShader` or `fragmentShaderURL` to configure shader groups. Shaders within a group ping-pong through framebuffer objects; the final group renders to the canvas. All passes share the vertex shader.
+Pass nested arrays to `fragmentShader` or `fragmentShaderURL` to configure shader groups. Shaders within a group ping-pong through framebuffer objects; the final group renders to the canvas. A custom vertex shader is shared by all passes; without one, each pass gets the built-in vertex shader for its GLSL version. The previous pass is available as `uniform sampler2D u_buffer0` (`texture2D` in GLSL ES 1.00, `texture` in ES 3.00).
 
 ```tsx
 <OffscreenWebGL fragmentShader={[[firstPass, secondPass], [finalPass]]} />
@@ -260,9 +287,9 @@ function report(error: OffscreenWebGLError) {
 <OffscreenWebGL fragmentShader={shader} onError={report} />;
 ```
 
-`kind` says where the error came from: `compile`, `link`, `fetch`, `callback`, `context-lost`, `worker` or `unsupported`. Compile and link errors include the browser's shader info log unchanged in the message, prefixed with the stage and, for multi-pass shaders, the zero-based group and pass. When the failure started as a thrown error, such as a failed `fetch` or an `f_` callback that throws, that original error is kept as `cause`.
+`kind` says where the error came from: `compile`, `link`, `fetch`, `context-lost`, `worker`, `unsupported`, `invalid-input`, `invalid-state` or `cleanup`. Compile and link errors include the browser's shader info log unchanged in the message, prefixed with the stage and, for multi-pass shaders, the zero-based group and pass. When the failure started as a thrown error, such as a failed `fetch`, that original error is kept as `cause`.
 
-Compile, link, fetch and unsupported errors during setup stop the component from rendering; `data-ready` stays `false` and `onReady` is not called. A callback that throws on every frame is reported once until it throws a different error or is replaced; the other callbacks keep running.
+Compile, link, fetch and unsupported errors during setup stop the component from rendering; `data-ready` stays `false` and `onReady` is not called until a corrected shader is passed.
 
 </section>
 
@@ -271,12 +298,11 @@ Compile, link, fetch and unsupported errors during setup stop the component from
 
 ## Limitations
 
-- The component is browser-only. In an SSR framework, load it on the client (for example, a dynamic import with SSR disabled).
-- Worker callbacks share WebGL state; restore state you change so other components are unaffected. Rendering sets its own viewport and scissor box and restores the scissor state afterwards.
-- After a WebGL context restore, GL objects that worker callbacks created themselves are invalid and must be recreated.
+- The component renders an empty `<offscreen-webgl>` on the server and starts rendering on the client after hydration.
 - The transferred canvas output is released when the canvas element is garbage collected.
 - Media and camera textures are not yet supported.
-- The worker ships inside the package and starts from a `blob:` URL. With a Content Security Policy, allow `worker-src blob:`.
+- The worker is a separate file, `@offscreen-webgl/core/worker.js`. Vite, webpack 5 and Parcel bundle it automatically; with Vite, add `optimizeDeps: { exclude: ['@offscreen-webgl/core'] }` so the dev server finds it. With esbuild or other tools, serve that file next to your bundle or pass `runtime={createRuntime({ createWorker: () => new Worker(url, { type: 'module' }) })}`. If the worker cannot load, or Web Worker or OffscreenCanvas is unsupported, rendering falls back to the main thread automatically.
+- A Content Security Policy can allow the same-origin worker with `worker-src 'self'`.
 - The library requires the browser features listed below. The example needs WebGL enabled to render.
 
 <BrowserCompatibility />

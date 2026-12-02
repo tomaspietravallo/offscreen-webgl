@@ -1,0 +1,50 @@
+{
+	"name": "@offscreen-webgl/core",
+	"version": "0.4.0",
+	"description": "Framework-agnostic WebGL shader rendering with OffscreenCanvas and a Web Worker, as an <offscreen-webgl> custom element",
+	"homepage": "https://tomaspietravallo.github.io/offscreen-webgl/",
+	"bugs": {
+		"url": "https://github.com/tomaspietravallo/offscreen-webgl/issues"
+	},
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/tomaspietravallo/offscreen-webgl.git",
+		"directory": "packages/core"
+	},
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.es.js",
+			"require": "./dist/index.cjs"
+		},
+		"./worker.js": "./dist/worker.js",
+		"./package.json": "./package.json"
+	},
+	"main": "./dist/index.cjs",
+	"module": "./dist/index.es.js",
+	"types": "./dist/index.d.ts",
+	"sideEffects": false,
+	"type": "module",
+	"files": [
+		"dist"
+	],
+	"scripts": {
+		"build": "vite build && node ../../scripts/copy-license.mjs",
+		"typecheck": "tsc -p .",
+		"lint": "eslint ."
+	},
+	"keywords": [
+		"webgl",
+		"offscreen-canvas",
+		"web-worker",
+		"custom-elements",
+		"web-components",
+		"shader",
+		"glsl"
+	],
+	"author": "Tomás Pietravallo",
+	"license": "MIT",
+	"publishConfig": {
+		"access": "public"
+	}
+}

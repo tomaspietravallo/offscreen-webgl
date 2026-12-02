@@ -1,26 +1,19 @@
 {
-	"name": "@offscreen-webgl/react",
-	"version": "0.4.0",
-	"description": "Render WebGL shaders in React using OffscreenCanvas and a Web Worker",
+	"name": "offscreen-webgl-workspace",
+	"private": true,
+	"description": "Development workspace for @offscreen-webgl/core and @offscreen-webgl/react",
 	"homepage": "https://tomaspietravallo.github.io/offscreen-webgl/",
 	"bugs": {
 		"url": "https://github.com/tomaspietravallo/offscreen-webgl/issues"
 	},
-	"exports": {
-		"types": "./dist/src/index.d.ts",
-		"import": "./dist/index.es.js",
-		"require": "./dist/index.cjs"
-	},
-	"main": "./dist/index.cjs",
-	"types": "./dist/src/index.d.ts",
 	"type": "module",
-	"files": [
-		"dist",
-		"README.md",
-		"CONTRIBUTING.md"
+	"workspaces": [
+		"packages/*"
 	],
 	"scripts": {
-		"build": "tsc && vite build",
+		"build": "npm run build --workspaces",
+		"typecheck": "npm run typecheck --workspaces",
+		"lint": "eslint .",
 		"dev": "cd tests/vite && npm run dev",
 		"format": "prettier --write .",
 		"format:check": "prettier --check .",
@@ -32,28 +25,19 @@
 		"test:browser": "vitest run --project browser && npm run test:browser:isolated",
 		"test:browser:isolated": "CROSS_ORIGIN_ISOLATED=true vitest run --project browser",
 		"test:browser:headed": "HEADED=true vitest --project browser",
+		"test:visual": "vitest run --project visual",
 		"test:package": "npm run build && node tests/package/run.mjs",
 		"prepare": "husky"
 	},
-	"keywords": [
-		"react",
-		"webgl",
-		"offscreen-canvas",
-		"web-worker",
-		"shader",
-		"glsl"
-	],
 	"repository": {
 		"type": "git",
 		"url": "git+https://github.com/tomaspietravallo/offscreen-webgl.git"
 	},
 	"author": "Tomás Pietravallo",
 	"license": "MIT",
-	"peerDependencies": {
-		"react": ">=17"
-	},
 	"devDependencies": {
 		"@ark/attest": "0.58.0",
+		"@eslint/js": "10.0.1",
 		"@semantic-release/git": "11.0.1",
 		"@semantic-release/github": "12.0.11",
 		"@types/react": "^19.1.8",
@@ -61,6 +45,10 @@
 		"@vitest/browser": "^3.0.0",
 		"conventional-changelog-conventionalcommits": "10.4.1",
 		"esbuild": "^0.25.5",
+		"eslint": "10.15.0",
+		"eslint-config-prettier": "10.1.8",
+		"eslint-plugin-react-hooks": "7.1.1",
+		"globals": "17.14.0",
 		"husky": "^9.1.7",
 		"lint-staged": "^16.1.2",
 		"playwright": "1.65.1",
@@ -70,16 +58,18 @@
 		"semantic-release": "26.0.1",
 		"tsx": "4.23.15",
 		"typescript": "^5.8.3",
+		"typescript-eslint": "8.73.0",
 		"vite": "^7.0.0",
 		"vite-plugin-dts": "^4.5.4",
 		"vitest": "^3.0.0"
 	},
 	"lint-staged": {
-		"*.{js,jsx,ts,tsx,json,css,md}": [
+		"*.{ts,tsx,js,jsx,mjs,cjs}": [
+			"eslint --fix --no-warn-ignored",
+			"prettier --write"
+		],
+		"*.{json,css,md,mdx,yml,yaml}": [
 			"prettier --write"
 		]
-	},
-	"publishConfig": {
-		"access": "public"
 	}
 }

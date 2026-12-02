@@ -1,0 +1,54 @@
+{
+	"name": "@offscreen-webgl/react",
+	"version": "0.4.0",
+	"description": "React component for @offscreen-webgl/core: render WebGL shaders with OffscreenCanvas and a Web Worker",
+	"homepage": "https://tomaspietravallo.github.io/offscreen-webgl/",
+	"bugs": {
+		"url": "https://github.com/tomaspietravallo/offscreen-webgl/issues"
+	},
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/tomaspietravallo/offscreen-webgl.git",
+		"directory": "packages/react"
+	},
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.es.js",
+			"require": "./dist/index.cjs"
+		},
+		"./package.json": "./package.json"
+	},
+	"main": "./dist/index.cjs",
+	"module": "./dist/index.es.js",
+	"types": "./dist/index.d.ts",
+	"sideEffects": false,
+	"type": "module",
+	"files": [
+		"dist"
+	],
+	"scripts": {
+		"build": "vite build && node ../../scripts/copy-license.mjs",
+		"typecheck": "tsc -p .",
+		"lint": "eslint ."
+	},
+	"keywords": [
+		"react",
+		"webgl",
+		"offscreen-canvas",
+		"web-worker",
+		"shader",
+		"glsl"
+	],
+	"author": "Tomás Pietravallo",
+	"license": "MIT",
+	"dependencies": {
+		"@offscreen-webgl/core": "0.4.0"
+	},
+	"peerDependencies": {
+		"react": ">=17"
+	},
+	"publishConfig": {
+		"access": "public"
+	}
+}

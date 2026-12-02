@@ -12,16 +12,27 @@ import { build, createServer, preview } from 'vite';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const fixture = resolve(root, 'tests/package/fixture');
-const installed = resolve(fixture, 'node_modules/@offscreen-webgl/react');
+const packages = ['core', 'react'];
+const installed = (name) => resolve(fixture, 'node_modules/@offscreen-webgl', name);
 const cacheDir = resolve(fixture, 'node_modules/.vite');
+const DEV_MARKER = 'data-offscreen-webgl-stats';
 const expected = [
 	[255, 0, 0, 255],
 	[0, 0, 255, 255],
 ];
 
+const STRICT_CSP = "script-src 'self'; worker-src 'self'";
+
 const cases = {
 	'client-esm': async () => {
-		const dev = await createServer({ root: fixture, cacheDir, logLevel: 'error', optimizeDeps: { force: true }, server: { port: 0 } });
+		// Pre-bundling moves the core away from its worker.js, so Vite apps exclude it (see the README).
+		const dev = await createServer({
+			root: fixture,
+			cacheDir,
+			logLevel: 'error',
+			optimizeDeps: { force: true, exclude: ['@offscreen-webgl/core'] },
+			server: { port: 0 },
+		});
 		await dev.listen();
 		try {
 			await checkPage('vite dev', dev.resolvedUrls.local[0]);
@@ -35,7 +46,15 @@ const cases = {
 			await dev.close();
 		}
 		const outDir = resolve(fixture, 'node_modules/.dist');
-		await build({ root: fixture, cacheDir, logLevel: 'error', build: { outDir, emptyOutDir: true } });
+		// The dev server above sets NODE_ENV=development for this process; build for production explicitly.
+		const nodeEnv = process.env.NODE_ENV;
+		process.env.NODE_ENV = 'production';
+		try {
+			await build({ root: fixture, cacheDir, logLevel: 'error', build: { outDir, emptyOutDir: true } });
+		} finally {
+			process.env.NODE_ENV = nodeEnv;
+		}
+		await assertNoDevCode(outDir, 'vite build');
 		const server = await preview({ root: fixture, cacheDir, logLevel: 'error', build: { outDir }, preview: { port: 0 } });
 		try {
 			await checkPage('vite build', server.resolvedUrls.local[0]);
@@ -57,6 +76,27 @@ const cases = {
 		assert.match(server.entry, /node_modules\/@offscreen-webgl\/react\/dist\/index\.es\.js$/, 'Node must import the ES module entry');
 		const script = await bundle('src/hydrate.js', 'esm', /node_modules\/@offscreen-webgl\/react\/dist\/index\.es\.js$/);
 		await serve(server.render, script, 'module', (url) => checkPage('server render + hydration', url));
+	},
+	'element-esm': async () => {
+		const { markup } = await import(pathToFileURL(resolve(fixture, 'src/element.js')).href);
+		for (const env of ['development', 'production']) {
+			const minified = await bundle('src/element-client.js', 'esm', /@offscreen-webgl\/core\/dist\/index\.es\.js$/, {
+				env,
+				minify: true,
+			});
+			assert.equal(
+				minified.includes(DEV_MARKER),
+				env === 'development',
+				`the ${env} bundle must ${env === 'development' ? 'include' : 'drop'} the stats overlay`
+			);
+		}
+		const script = await bundle('src/element-client.js', 'esm', /node_modules\/@offscreen-webgl\/core\/dist\/index\.es\.js$/);
+		await serve(
+			() => markup,
+			script,
+			'module',
+			(url) => checkPage('custom element', url)
+		);
 	},
 	'ssr-cjs': async () => {
 		const server = createRequire(import.meta.url)(resolve(fixture, 'src/server.cjs'));
@@ -86,25 +126,50 @@ try {
 async function install() {
 	const packDir = await mkdtemp(join(tmpdir(), 'offscreen-webgl-pack-'));
 	try {
-		execFileSync('npm', ['pack', '--ignore-scripts', '--pack-destination', packDir], { cwd: root, stdio: 'ignore' });
-		const [filename] = (await readdir(packDir)).filter((name) => name.endsWith('.tgz'));
-		await rm(installed, { recursive: true, force: true });
-		await mkdir(installed, { recursive: true });
-		execFileSync('tar', ['-xzf', join(packDir, filename), '-C', installed, '--strip-components=1']);
+		for (const name of packages) {
+			execFileSync('npm', ['pack', '--ignore-scripts', '--pack-destination', packDir], {
+				cwd: resolve(root, 'packages', name),
+				stdio: 'ignore',
+			});
+			const [filename] = (await readdir(packDir)).filter((file) => file.endsWith('.tgz') && file.includes(`-${name}-`));
+			await rm(installed(name), { recursive: true, force: true });
+			await mkdir(installed(name), { recursive: true });
+			execFileSync('tar', ['-xzf', join(packDir, filename), '-C', installed(name), '--strip-components=1']);
+		}
 	} finally {
 		await rm(packDir, { recursive: true, force: true });
 	}
 }
 
 async function checkDist() {
-	for (const file of (await readdir(join(installed, 'dist'))).filter((name) => /\.(c|m)?js$/.test(name))) {
-		const source = await readFile(join(installed, 'dist', file), 'utf8');
-		assert.doesNotMatch(source, /__CLIENT_INTERNALS_DO_NOT_USE|__SECRET_INTERNALS_DO_NOT_USE/, `${file} must not bundle React`);
-		assert.doesNotMatch(source, /["'`]\/assets\//, `${file} must not reference root-relative assets`);
+	for (const name of packages) {
+		const dist = join(installed(name), 'dist');
+		for (const file of (await readdir(dist)).filter((file) => /\.(c|m)?js$/.test(file))) {
+			const source = await readFile(join(dist, file), 'utf8');
+			const label = `@offscreen-webgl/${name}/dist/${file}`;
+			assert.doesNotMatch(source, /__CLIENT_INTERNALS_DO_NOT_USE|__SECRET_INTERNALS_DO_NOT_USE/, `${label} must not bundle React`);
+			assert.doesNotMatch(source, /["'`]\/assets\//, `${label} must not reference root-relative assets`);
+			if (name === 'react') {
+				assert.doesNotMatch(
+					source,
+					/transferControlToOffscreen|createWorkerHost/,
+					`${label} must import the core instead of bundling it`
+				);
+				assert.match(source, /@offscreen-webgl\/core/, `${label} must import @offscreen-webgl/core`);
+			}
+		}
 	}
 }
 
-async function bundle(entry, format, expectedEntry) {
+async function assertNoDevCode(dir, label) {
+	const files = (await readdir(dir, { recursive: true })).filter((file) => file.endsWith('.js'));
+	for (const file of files) {
+		const source = await readFile(join(dir, file), 'utf8');
+		assert.ok(!source.includes(DEV_MARKER), `${label}: production output ${file} must not include the stats overlay`);
+	}
+}
+
+async function bundle(entry, format, expectedEntry, { env = 'development', minify = false } = {}) {
 	const result = await esbuild({
 		absWorkingDir: fixture,
 		entryPoints: [entry],
@@ -114,12 +179,17 @@ async function bundle(entry, format, expectedEntry) {
 		write: false,
 		metafile: true,
 		logLevel: 'silent',
-		define: { 'process.env.NODE_ENV': '"development"' },
+		define: { 'process.env.NODE_ENV': JSON.stringify(env) },
+		minify,
+		// Resolve like a consumer: ignore the repository tsconfig, whose paths map the core to its source.
+		tsconfigRaw: '{}',
 	});
 	assert.ok(
 		Object.keys(result.metafile.inputs).some((input) => expectedEntry.test(input)),
 		`${entry} must bundle the entry matching ${expectedEntry}`
 	);
+	const fromSource = Object.keys(result.metafile.inputs).filter((input) => !input.includes('node_modules') && !input.startsWith('src/'));
+	assert.deepEqual(fromSource, [], `${entry} must use the installed packages, not repository files`);
 	return result.outputFiles[0].text;
 }
 
@@ -129,7 +199,13 @@ async function serve(render, script, type, run) {
 	const page = `<!doctype html><html><head><meta charset="utf-8"><link rel="icon" href="data:,"></head><body><div id="root">${html}</div><script ${type === 'module' ? 'type="module" ' : ''}src="/app.js"></script></body></html>`;
 	const server = createHttpServer((request, response) => {
 		if (request.url === '/app.js') response.writeHead(200, { 'content-type': 'text/javascript' }).end(script);
-		else if (request.url === '/') response.writeHead(200, { 'content-type': 'text/html' }).end(page);
+		// esbuild does not bundle workers: serve the core's worker next to the bundle, as an app would.
+		else if (request.url === '/worker.js')
+			readFile(join(installed('core'), 'dist/worker.js')).then((worker) =>
+				response.writeHead(200, { 'content-type': 'text/javascript', 'content-security-policy': STRICT_CSP }).end(worker)
+			);
+		else if (request.url === '/')
+			response.writeHead(200, { 'content-type': 'text/html', 'content-security-policy': STRICT_CSP }).end(page);
 		else response.writeHead(404).end();
 	});
 	await new Promise((ready) => server.listen(0, '127.0.0.1', ready));
@@ -148,6 +224,9 @@ async function checkPage(mode, url) {
 	page.on('console', (message) => message.type() === 'error' && problems.push(`console error: ${message.text()}`));
 	page.on('requestfailed', (request) => problems.push(`request failed: ${request.url()}`));
 	page.on('response', (response) => response.status() >= 400 && problems.push(`HTTP ${response.status()}: ${response.url()}`));
+	// The page must render in the worker, not in the main-thread fallback.
+	const workers = [];
+	page.on('worker', (worker) => workers.push(worker.url()));
 	try {
 		await page.goto(url);
 		const readPixels = () =>
@@ -169,6 +248,7 @@ async function checkPage(mode, url) {
 		}
 		assert.deepEqual(problems, [], `${label}: ${problems.join('\n')}`);
 		assert.equal(pixels.length, 3, `${label}: rendered canvases`);
+		assert.equal(workers.length, 1, `${label}: one rendering worker (got ${workers.join(', ') || 'none'})`);
 		assert.ok(pixels[2], `${label}: default shader canvas ready`);
 		assert.deepEqual(pixels.slice(0, 2), expected, `${label}: rendered pixels`);
 		console.log(`${label}: ok`);

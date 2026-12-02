@@ -1,16 +1,11 @@
 import './App.css';
-import { OffscreenWebGL } from '../../../src/index';
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { OffscreenWebGL } from '../../../packages/react/src';
+import { useEffect, useState } from 'react';
 
 function OffscreenWebGLContainer(props) {
 	return (
 		<div className="shader-container">
-			<OffscreenWebGL
-				f_each_paint={(manager, frame, time) => {
-					manager.paintCanvas();
-				}}
-				{...props}
-			/>
+			<OffscreenWebGL {...props} />
 		</div>
 	);
 }
@@ -67,13 +62,7 @@ function SplitShaderURL(props = {}) {
 
 	return (
 		<div className="shader-container">
-			<OffscreenWebGL
-				f_each_paint={(manager, frame, time) => {
-					manager.updateUniform('u_time', time / 1000);
-					manager.paintCanvas();
-				}}
-				fragmentShader={[[shaders.BUFFER_0, shaders.BUFFER_1], [shaders.DEFAULT]]}
-			/>
+			<OffscreenWebGL fragmentShader={[[shaders.BUFFER_0, shaders.BUFFER_1], [shaders.DEFAULT]]} />
 		</div>
 	);
 }

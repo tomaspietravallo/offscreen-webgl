@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createUniformStream, createUniformStreamReader } from '../../src/offscreen-webgl/uniform-stream';
+import { createUniformStream, createUniformStreamReader } from '../../packages/core/src/uniform-stream';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -99,9 +99,14 @@ describe('uniform streams', () => {
 		expect(() => stream.set('u_unknown', 1)).toThrow('not declared');
 		// @ts-expect-error scalar uniform
 		expect(() => stream.set('u_scroll', [1])).toThrow('shape');
+		// @ts-expect-error Built-in uniforms are reserved.
 		expect(() => createUniformStream({ u_resolution: [1, 2] })).toThrow('Cannot stream');
-		expect(() => createUniformStream({ u_empty: [] })).toThrow('1 to 4');
-		expect(() => createUniformStream({ u_mouse: new Array<number>(2) })).toThrow('1 to 4');
+		// @ts-expect-error Built-in uniforms are reserved.
+		expect(() => createUniformStream({ u_time: 1 })).toThrow('Cannot stream');
+		// @ts-expect-error Built-in uniforms are reserved.
+		expect(() => createUniformStream({ u_frame: 1 })).toThrow('Cannot stream');
+		expect(() => createUniformStream({ u_empty: [] })).toThrow('non-empty array');
+		expect(() => createUniformStream({ u_mouse: new Array<number>(2) })).toThrow('non-empty array');
 		expect(() => stream.set('u_mouse', new Array<number>(2))).toThrow('shape');
 		stream.set('u_scroll', 2);
 		expect(listener).toHaveBeenLastCalledWith({ u_mouse: [1, 2], u_scroll: 2 });
@@ -119,6 +124,24 @@ describe('uniform streams', () => {
 		expect(read()).toEqual({ u_mouse: [1, 5], u_zero: -0 });
 	});
 
+	it('streams booleans as 0 or 1, and matrices or arrays of any length', () => {
+		vi.stubGlobal('crossOriginIsolated', true);
+		const matrix = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+		const stream = createUniformStream({
+			u_flag: true,
+			u_mask: [true, false],
+			u_matrix: matrix,
+			u_weights: new Array<number>(20).fill(0),
+		});
+		const read = createUniformStreamReader(stream.sharedMemory!);
+		expect(read()).toEqual({ u_flag: 1, u_mask: [1, 0], u_matrix: matrix, u_weights: new Array<number>(20).fill(0) });
+		stream.update({ u_flag: false, u_mask: [false, true] });
+		expect(read()).toEqual({ u_flag: 0, u_mask: [0, 1] });
+		stream.set('u_flag', 0);
+		expect(read()).toBeNull();
+		expect(() => stream.set('u_matrix', [1, 0, 0, 1])).toThrow('shape');
+	});
+
 	it('accepts typed arrays and copies them', () => {
 		vi.stubGlobal('crossOriginIsolated', false);
 		const mouse = new Float32Array([1, 2]);
@@ -130,6 +153,6 @@ describe('uniform streams', () => {
 		stream.set('u_mouse', new Float64Array([3, 4]));
 		expect(listener).toHaveBeenLastCalledWith({ u_mouse: [3, 4] });
 		expect(() => stream.set('u_mouse', new Float32Array(3))).toThrow('shape');
-		expect(() => createUniformStream({ u_big: new BigInt64Array(2) as unknown as number[] })).toThrow('1 to 4');
+		expect(() => createUniformStream({ u_big: new BigInt64Array(2) as unknown as number[] })).toThrow('non-empty array');
 	});
 });

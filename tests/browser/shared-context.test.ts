@@ -44,7 +44,6 @@ describe.each<Exclude<RuntimeMode, 'auto'>>(['worker', 'main-thread'])('shared c
 					if (index === 1) await unwrap(proxy.setFragmentShaderGroups([[red], [blueFromRed]]));
 					else await unwrap(proxy.setFragmentShaders([index % 2 ? red : gradient]));
 					await unwrap(proxy.setupWholeScreenQuad());
-					await unwrap(proxy.updateUniform('u_resolution', [4, 4]));
 					await unwrap(proxy.resize(4, 4));
 				})
 			);
@@ -81,7 +80,6 @@ describe.each<Exclude<RuntimeMode, 'auto'>>(['worker', 'main-thread'])('shared c
 					await unwrap(proxy.setVertexShader(DEFAULT_VS_SHADER));
 					await unwrap(proxy.setFragmentShaders([gradient]));
 					await unwrap(proxy.setupWholeScreenQuad());
-					await unwrap(proxy.updateUniform('u_resolution', [width, height]));
 					await unwrap(proxy.resize(width, height));
 				})
 			);

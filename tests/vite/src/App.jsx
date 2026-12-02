@@ -1,5 +1,5 @@
 import './App.css';
-import { createUniformStream, OffscreenWebGL } from '../../../packages/react/src';
+import { OffscreenWebGL } from '../../../packages/react/src';
 import { useEffect, useState } from 'react';
 
 function OffscreenWebGLContainer(props) {
@@ -33,7 +33,6 @@ function splitShaderCodeByBuffer(shaderCode) {
  * @returns
  */
 function SplitShaderURL(props = {}) {
-	const [stream] = useState(() => createUniformStream({ u_time: 0 }));
 	const [shaders, setShaders] = useState({ BUFFER_0: null, BUFFER_1: null, DEFAULT: null });
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState(null);
@@ -53,13 +52,6 @@ function SplitShaderURL(props = {}) {
 			});
 	}, [props.url]);
 
-	useEffect(() => {
-		if (loading || error) return;
-		const start = performance.now();
-		const timer = setInterval(() => stream.set('u_time', (performance.now() - start) / 1000), 1000 / 30);
-		return () => clearInterval(timer);
-	}, [loading, error, stream]);
-
 	if (loading || !shaders.BUFFER_0 || !shaders.BUFFER_1 || !shaders.DEFAULT) {
 		return <div>Loading shader...</div>;
 	}
@@ -70,7 +62,7 @@ function SplitShaderURL(props = {}) {
 
 	return (
 		<div className="shader-container">
-			<OffscreenWebGL uniformStream={stream} fragmentShader={[[shaders.BUFFER_0, shaders.BUFFER_1], [shaders.DEFAULT]]} />
+			<OffscreenWebGL fragmentShader={[[shaders.BUFFER_0, shaders.BUFFER_1], [shaders.DEFAULT]]} />
 		</div>
 	);
 }

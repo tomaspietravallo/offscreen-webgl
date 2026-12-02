@@ -62,6 +62,7 @@ export function createQuadBuffer(gl: GL, program: WebGLProgram): Result<WebGLBuf
 export interface UniformSlot {
 	readonly location: WebGLUniformLocation;
 	readonly type: number;
+	readonly isArray: boolean;
 	/** Array length, 1 for non-arrays. */
 	readonly size: number;
 }
@@ -108,7 +109,11 @@ export function activeUniforms(gl: GL, program: WebGLProgram): Map<string, Unifo
 	for (let index = 0; index < count; index++) {
 		const info = gl.getActiveUniform(program, index);
 		const location = info && gl.getUniformLocation(program, info.name);
-		if (info && location) slots.set(info.name.replace(/\[0\]$/, ''), { location, type: info.type, size: info.size });
+		if (info && location) {
+			const isArray = info.name.endsWith('[0]');
+			const name = isArray ? info.name.slice(0, -3) : info.name;
+			slots.set(name, { location, type: info.type, size: info.size, isArray });
+		}
 	}
 	return slots;
 }

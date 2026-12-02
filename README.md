@@ -63,6 +63,8 @@ export default function App() {
 
 `u_*` props become uniforms (typed from the shader source; matrices and arrays are flat, column-major arrays), `webgl2={false}` renders with WebGL1, and `onReady` / `onError` map to the element's events. The component renders on the server and starts on the client after hydration.
 
+The renderer supplies active `vec2 u_resolution` uniforms with the canvas size in pixels, `float u_time` with elapsed seconds, and `int`, `uint` (WebGL2), or `float u_frame` with a zero-based paint count. Time and frame values animate at `refreshRate` and pause with hidden canvases by default. All three uniforms are reserved for the renderer.
+
 ## Custom element
 
 ```html
@@ -92,7 +94,7 @@ export default function App() {
 | `fragmentShader`        | `fragment-shader`         | Property also accepts `string[][]` for multipass groups.                                                                     |
 | `fragmentShaderURL`     | `fragment-shader-url`     | Property also accepts `string[][]`.                                                                                          |
 | `webgl2`                | `webgl2`                  | Default `true` (`unsupported` error without WebGL2). Set to `false` / `"false"` to render with WebGL1.                       |
-| `refreshRate`           | `refresh-rate`            | Maximum frames per second for uniform stream updates. Default 30.                                                            |
+| `refreshRate`           | `refresh-rate`            | Maximum frames per second for automatic animation and uniform stream updates. Default 30.                                    |
 | `pauseWhenHidden`       | `pause-when-hidden`       | Default `true`. Set the attribute to `"false"` to keep rendering.                                                            |
 | `disableResizeObserver` | `disable-resize-observer` |                                                                                                                              |
 | `uniforms`              | `u_*`                     | Attribute values are `"1.5"`, `"true"` or `"1, 0, 0"` (vectors, matrices and arrays, flat). HTML lowercases attribute names. |

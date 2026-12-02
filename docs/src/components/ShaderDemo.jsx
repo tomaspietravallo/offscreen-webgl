@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { OffscreenWebGL } from '../../../packages/react/src';
-import { useAnimationTime } from './useAnimationTime';
 
 const shader = `
 precision highp float;
@@ -18,28 +17,21 @@ void main() {
   float bx = p.x * (1.0 - d);
 
   gl_FragColor = vec4(
-    0.05 / abs(p.y + sin((rx + u_time) * u_xScale) * u_yScale),
-    0.05 / abs(p.y + sin((gx + u_time) * u_xScale) * u_yScale),
-    0.05 / abs(p.y + sin((bx + u_time) * u_xScale) * u_yScale),
+    0.05 / abs(p.y + sin((rx + u_time / 5.0) * u_xScale) * u_yScale),
+    0.05 / abs(p.y + sin((gx + u_time / 5.0) * u_xScale) * u_yScale),
+    0.05 / abs(p.y + sin((bx + u_time / 5.0) * u_xScale) * u_yScale),
     1.0
   );
 }`;
 
 export default function ShaderDemo() {
-	const time = useAnimationTime(30);
 	const [aberration, setAberration] = useState(0.05);
 	const [height, setHeight] = useState(0.55);
 	const [frequency, setFrequency] = useState(1.2);
 	return (
 		<div className="demo">
 			<div className="demo-canvas" aria-label="Animated rainbow wave rendered with WebGL">
-				<OffscreenWebGL
-					fragmentShader={shader}
-					u_xScale={frequency}
-					u_yScale={height}
-					u_aberration={aberration}
-					uniformStream={time}
-				/>
+				<OffscreenWebGL fragmentShader={shader} u_xScale={frequency} u_yScale={height} u_aberration={aberration} />
 			</div>
 			<div className="demo-controls">
 				<div className="sliders">

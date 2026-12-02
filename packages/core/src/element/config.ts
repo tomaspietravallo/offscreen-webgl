@@ -3,7 +3,7 @@ import { DEFAULT_FS_SHADER } from '../defaults';
 import { OffscreenWebGLError, type ShaderStage } from '../errors';
 import { DEFAULT_FRAME_RATE } from '../renderer/renderer';
 import type { UniformStream } from '../uniform-stream';
-import type { UniformRecord } from '../uniforms';
+import type { NoManagedUniforms, UniformRecord } from '../uniforms';
 import { all, err, map, ok, tryCatch, type Result } from '../fx/result';
 import { pipe } from '../fx/pipe';
 
@@ -14,14 +14,14 @@ export interface OffscreenWebGLConfig {
 	fragmentShaderURL: string | string[][] | undefined;
 	/** Render with WebGL2 (`unsupported` error where unavailable); `false` uses WebGL1. Changing it reconnects. */
 	webgl2: boolean;
-	/** Maximum frames per second for uniform stream updates. */
+	/** Maximum frames per second for automatic animation and uniform stream updates. */
 	refreshRate: number;
 	disableResizeObserver: boolean;
 	/** Pause rendering while offscreen, in a hidden tab, or skipped by `content-visibility`. */
 	pauseWhenHidden: boolean;
 	uniformStream: UniformStream | null;
 	/** `u_*` uniforms. Merged over uniforms declared as `u_*` attributes. */
-	uniforms: UniformRecord;
+	uniforms: UniformRecord & NoManagedUniforms;
 	/** Development only: show an overlay with frame rate, paint time, mode, size and status. */
 	stats: boolean;
 }

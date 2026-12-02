@@ -104,28 +104,28 @@ You can also load a shader with `fragmentShaderURL`. URL paths beginning with `/
 
 <div className="table-wrap">
 
-| Prop                    | Type                                   | Default / purpose                                                          |
-| ----------------------- | -------------------------------------- | -------------------------------------------------------------------------- |
-| `fragmentShader`        | `string \| string[][]`                 | Built-in UV gradient; inline fragment source or shader groups.             |
-| `webgl2`                | `boolean`                              | Default `true`, so shaders can use `#version 300 es`; `false` uses WebGL1. |
-| `fragmentShaderURL`     | `string \| string[][]`                 | Fetch fragment source from URL(s); takes precedence over inline source.    |
-| `vertexShader`          | `string`                               | Built-in passthrough matching each fragment shader's GLSL version.         |
-| `vertexShaderURL`       | `string`                               | Fetch vertex source; takes precedence over inline source.                  |
-| `refreshRate`           | `number`                               | Maximum frames per second for uniform stream updates. Default `30`.        |
-| `disableResizeObserver` | `boolean`                              | Default `false`; disables automatic canvas resizing.                       |
-| `uniformStream`         | `UniformStream`                        | Numeric uniforms updated outside React; uses shared memory when available. |
-| `pauseWhenHidden`       | `boolean`                              | Default `true`; pauses rendering while the canvas cannot be seen.          |
-| `onError`               | `(error: OffscreenWebGLError) => void` | Called with each failure; see [Errors](#errors).                           |
-| `onReady`               | `() => void`                           | Called when the first frame is painted and after a WebGL context restore.  |
-| `runtime`               | `Runtime`                              | Render with `createRuntime({ mode })`; defaults to the shared runtime.     |
-| `stats`                 | `boolean`                              | Development only: overlay with frame rate, paint time, mode and size.      |
-| `u_<name>`              | `number \| boolean \| array`           | Uniform of any non-sampler type; see [Uniforms](#uniforms).                |
+| Prop                    | Type                                   | Default / purpose                                                                           |
+| ----------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `fragmentShader`        | `string \| string[][]`                 | Built-in UV gradient; inline fragment source or shader groups.                              |
+| `webgl2`                | `boolean`                              | Default `true`, so shaders can use `#version 300 es`; `false` uses WebGL1.                  |
+| `fragmentShaderURL`     | `string \| string[][]`                 | Fetch fragment source from URL(s); takes precedence over inline source.                     |
+| `vertexShader`          | `string`                               | Built-in passthrough matching each fragment shader's GLSL version.                          |
+| `vertexShaderURL`       | `string`                               | Fetch vertex source; takes precedence over inline source.                                   |
+| `refreshRate`           | `number`                               | Maximum frames per second for automatic animation and uniform stream updates. Default `30`. |
+| `disableResizeObserver` | `boolean`                              | Default `false`; disables automatic canvas resizing.                                        |
+| `uniformStream`         | `UniformStream`                        | Numeric uniforms updated outside React; uses shared memory when available.                  |
+| `pauseWhenHidden`       | `boolean`                              | Default `true`; pauses rendering while the canvas cannot be seen.                           |
+| `onError`               | `(error: OffscreenWebGLError) => void` | Called with each failure; see [Errors](#errors).                                            |
+| `onReady`               | `() => void`                           | Called when the first frame is painted and after a WebGL context restore.                   |
+| `runtime`               | `Runtime`                              | Render with `createRuntime({ mode })`; defaults to the shared runtime.                      |
+| `stats`                 | `boolean`                              | Development only: overlay with frame rate, paint time, mode and size.                       |
+| `u_<name>`              | `number \| boolean \| array`           | Uniform of any non-sampler type; see [Uniforms](#uniforms).                                 |
 
 </div>
 
 ### Pausing hidden components
 
-By default, a component pauses stream sampling and repaints while its canvas cannot be seen: when it is outside the viewport or a scroll container (resuming about 100px before it scrolls back in), when the document is hidden, or when `content-visibility: auto` skips it. Uniform props and stream values that change while paused are applied when the component resumes, and it repaints immediately with the current uniforms. Set `pauseWhenHidden={false}` to keep rendering while hidden.
+By default, a component pauses animation, stream sampling and repaints while its canvas cannot be seen: when it is outside the viewport or a scroll container (resuming about 100px before it scrolls back in), when the document is hidden, or when `content-visibility: auto` skips it. Uniform props and stream values that change while paused are applied when the component resumes, and it repaints immediately with the current uniforms. Set `pauseWhenHidden={false}` to keep rendering while hidden.
 
 StrictMode's development remount reuses the same worker state instead of compiling the shaders twice.
 
@@ -208,7 +208,7 @@ export function MouseShader() {
 }
 ```
 
-Use `stream.set('u_scroll', progress)` for normalized scroll progress, or `stream.update({ u_mouse: [x, y], u_scroll: progress })` to publish a complete update. Updates with unchanged values are ignored. Stream values accept numbers, booleans (stored as 0 or 1) and non-empty arrays, so vectors, matrices and uniform arrays can be streamed, as arrays or typed arrays such as `Float32Array`. Names and vector lengths are typed from the initial values, so `set` and `update` reject unknown names and wrong shapes at compile time, and throw at runtime. The managed `u_resolution` uniform cannot be streamed. Use a new stream to change the layout. Stream layouts are not checked against the shader source.
+Use `stream.set('u_scroll', progress)` for normalized scroll progress, or `stream.update({ u_mouse: [x, y], u_scroll: progress })` to publish a complete update. Updates with unchanged values are ignored. Stream values accept numbers, booleans (stored as 0 or 1) and non-empty arrays, so vectors, matrices and uniform arrays can be streamed, as arrays or typed arrays such as `Float32Array`. Names and vector lengths are typed from the initial values, so `set` and `update` reject unknown names and wrong shapes at compile time, and throw at runtime. The renderer supplies `u_resolution`, `u_time` and `u_frame` directly. Use a new stream to change the layout. Stream layouts are not checked against the shader source.
 
 When `crossOriginIsolated` is `true` and `SharedArrayBuffer` is available, the component sends the buffer to the worker once when attaching the stream; changing `refreshRate` does not reattach it. Subsequent updates write shared memory without `postMessage`. The worker only uploads uniforms whose values changed. The worker samples complete snapshots on its frame loop and repaints changed streams at `refreshRate`. Intermediate updates can be skipped; streams represent the latest state, not an event queue. Atomic versioning prevents partially written vectors or multi-uniform updates from being applied.
 
@@ -230,22 +230,29 @@ A stream can drive multiple canvases. Replacing or removing `uniformStream` disc
 
 ## Animating uniforms
 
-Use a uniform stream to send time to a shader that declares `uniform float u_time;`. Publish time in seconds and let the component sample the latest value at `refreshRate`.
+Declare the uniforms your shader uses. The renderer discovers them in each linked program and caches their locations.
+
+| Uniform        | GLSL type                          | Value                                                              |
+| -------------- | ---------------------------------- | ------------------------------------------------------------------ |
+| `u_resolution` | `vec2`                             | Canvas width and height in device pixels.                          |
+| `u_time`       | `float`                            | Seconds since the first paint, excluding time spent paused.        |
+| `u_frame`      | `int`, `uint` (WebGL2), or `float` | Zero-based paint count. Every pass of a frame sees the same value. |
+
+An active automatic `u_time` or `u_frame` drives repaints at `refreshRate`. All three uniforms are reserved for the renderer. A shader that uses only `u_resolution` repaints on demand.
 
 ```tsx
-import { useEffect, useState } from 'react';
-import { createUniformStream, OffscreenWebGL } from '@offscreen-webgl/react';
+import { OffscreenWebGL } from '@offscreen-webgl/react';
 
-function AnimatedShader() {
-	const [stream] = useState(() => createUniformStream({ u_time: 0 }));
-	useEffect(() => {
-		const start = performance.now();
-		const timer = setInterval(() => stream.set('u_time', (performance.now() - start) / 1000), 1000 / 30);
-		return () => clearInterval(timer);
-	}, [stream]);
+const shader = `
+  precision highp float;
+  uniform float u_time;
 
-	return <OffscreenWebGL fragmentShader={shader} uniformStream={stream} />;
-}
+  void main() {
+    gl_FragColor = vec4(vec3(0.5 + 0.5 * sin(u_time)), 1.0);
+  }
+`;
+
+<OffscreenWebGL fragmentShader={shader} />;
 ```
 
 </section>

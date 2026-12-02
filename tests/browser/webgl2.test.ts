@@ -104,6 +104,19 @@ describe.each<Exclude<RuntimeMode, 'auto'>>(['worker', 'main-thread'])('WebGL2 (
 		});
 	});
 
+	it('animates when a built-in frame uniform is active only in an intermediate pass', async () => {
+		const animated300 = `#version 300 es
+precision highp float;
+uniform highp uint u_frame;
+out vec4 color;
+void main() { color = vec4(u_frame == 0u ? 0.0 : 1.0, 0., 0., 1.); }`;
+		const { canvas, session } = await create([[animated300], [blueFromRed300]]);
+		await vi.waitFor(() => expect(pixel(canvas)).toEqual([0, 0, 255, 255]));
+
+		await expect(unwrap(session.updateUniform('u_frame', 0))).rejects.toMatchObject({ kind: 'invalid-input' });
+		await unwrap(session.checkWebGLVitals());
+	});
+
 	it('uploads uint, uvec, bool, square and non-square matrix, and int array uniforms', async () => {
 		const { canvas, session } = await create([[typed300]]);
 		await unwrap(session.updateUniforms(typedValues as never));

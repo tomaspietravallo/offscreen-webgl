@@ -1,8 +1,10 @@
 /** Types inferred from the supported subset of GLSL ES uniform declarations. */
 // `{}` is the empty map that the type-level parser accumulates into with `Merge`; it is intentional here.
 /* eslint-disable @typescript-eslint/no-empty-object-type */
+import type { ManagedUniformName, NoManagedUniforms } from './uniforms';
+
 export type UniformValue = number | boolean | readonly (number | boolean)[];
-type DynamicUniforms = { [name: `u_${string}`]: UniformValue | undefined };
+type DynamicUniforms = { [name: `u_${string}`]: UniformValue | undefined } & NoManagedUniforms;
 type UnknownSource = { readonly __unknownShader: unique symbol };
 type Space = ' ' | '\n' | '\r' | '\t';
 type Punctuation = ';' | ',' | '{' | '}' | '(' | ')' | '[' | ']' | '=';
@@ -139,10 +141,8 @@ type GlslArrays = {
 	[K in keyof GlslTypes as `${K}[]`]: GlslTypes[K] extends readonly (infer C)[] ? readonly C[] : readonly GlslTypes[K][];
 };
 type GlslValue<T extends string> = T extends keyof GlslTypes ? GlslTypes[T] : T extends keyof GlslArrays ? GlslArrays[T] : never;
-type Add<M, Name extends string, Type extends string> = Name extends 'u_resolution'
-	? Type extends 'vec2'
-		? M
-		: UnknownSource
+type Add<M, Name extends string, Type extends string> = Name extends ManagedUniformName
+	? M
 	: Name extends `u_${string}`
 		? Name extends keyof M
 			? M[Name] extends Type

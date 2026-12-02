@@ -198,7 +198,6 @@ describe('renderer (browser)', () => {
 	it('UV gradient: correct pixel values at all four corners (±2 tolerance)', () => {
 		manager = buildManager(UV_GRADIENT_FS);
 
-		manager.updateUniform('u_resolution', [4, 4]);
 		expect(manager.paintCanvas()._tag).toBe('Ok');
 
 		const gl = canvas.getContext('webgl')!;
@@ -211,6 +210,61 @@ describe('renderer (browser)', () => {
 	});
 
 	// ── Uniform updates ─────────────────────────────────────────────────────
+
+	it('reflects built-in uniforms once per program and keeps the clock still while paused', () => {
+		const gl = canvas.getContext('webgl')!;
+		const lookup = vi.spyOn(gl, 'getActiveUniform');
+		let now = 1000;
+		const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+		const schedule = vi.fn((interval: number) => ({ interval, cancel: vi.fn() }));
+		try {
+			manager = create(canvas, { scheduler: { schedule } });
+			getOrThrow(manager.setVertexShader(DEFAULT_VS_SHADER));
+			getOrThrow(
+				manager.setFragmentShaders([
+					`
+precision highp float;
+uniform vec2 u_resolution;
+uniform float u_time;
+uniform int u_frame;
+void main() {
+	gl_FragColor = vec4(u_resolution.x / 16.0, u_time, float(u_frame) / 16.0, 1.0);
+}`,
+				])
+			);
+			getOrThrow(manager.setupWholeScreenQuad());
+			expect(schedule).toHaveBeenCalledTimes(1);
+			expect(lookup).toHaveBeenCalledTimes(3);
+			getOrThrow(manager.paintCanvas());
+			expectPixelNear(readPixel(gl, 0, 0), [64, 0, 0, 255]);
+
+			now = 1250;
+			getOrThrow(manager.paintCanvas());
+			expectPixelNear(readPixel(gl, 0, 0), [64, 64, 16, 255]);
+			getOrThrow(manager.setPaused(true));
+			expect(schedule.mock.results[0].value.cancel).toHaveBeenCalledTimes(1);
+			now = 3000;
+			getOrThrow(manager.resize(8, 4));
+			getOrThrow(manager.setPaused(false));
+			expectPixelNear(readPixel(gl, 0, 0), [128, 64, 32, 255]);
+
+			expect(errorOf(manager.updateUniform('u_frame', 4))?.kind).toBe('invalid-input');
+			// @ts-expect-error The renderer owns these uniforms.
+			expect(errorOf(manager.updateUniforms({ u_time: 0.5, u_resolution: [2, 2] }))?.kind).toBe('invalid-input');
+			getOrThrow(manager.paintCanvas());
+			expectPixelNear(readPixel(gl, 0, 0), [128, 64, 48, 255]);
+			expect(lookup).toHaveBeenCalledTimes(3);
+
+			const unusedClock = 'precision highp float; uniform float u_time; void main() { gl_FragColor = vec4(1.0); }';
+			getOrThrow(manager.setFragmentShaders([unusedClock]));
+			getOrThrow(manager.setupWholeScreenQuad());
+			expect(schedule.mock.results[1].value.cancel).toHaveBeenCalledTimes(1);
+			expect(schedule).toHaveBeenCalledTimes(2);
+		} finally {
+			clock.mockRestore();
+			lookup.mockRestore();
+		}
+	});
 
 	it('uniform update changes the rendered colour', () => {
 		manager = buildManager(UNIFORM_COLOR_FS);

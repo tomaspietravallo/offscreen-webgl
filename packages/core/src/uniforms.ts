@@ -1,6 +1,12 @@
 import { OffscreenWebGLError } from './errors';
 import { err, ok, type Result } from './fx/result';
 
+const managedUniforms = ['u_resolution', 'u_time', 'u_frame'] as const;
+export type ManagedUniformName = (typeof managedUniforms)[number];
+export type NoManagedUniforms = Partial<Record<ManagedUniformName, never>>;
+
+export const isManagedUniform = (name: string): name is ManagedUniformName => (managedUniforms as readonly string[]).includes(name);
+
 export type WebGLUniformName = `u_${string}`;
 /** Booleans are sent as 0 or 1. Vectors, matrices (column-major) and arrays are flat. */
 export type UniformComponent = number | boolean;

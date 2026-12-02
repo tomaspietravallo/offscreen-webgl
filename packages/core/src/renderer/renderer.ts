@@ -6,7 +6,14 @@ import { defaultVertexShaderFor } from '../defaults';
 import { OffscreenWebGLError, shaderLabel, type ShaderDetails, type ShaderStage } from '../errors';
 import { createFrameScheduler, type FrameScheduler, type FrameTask } from '../frame-scheduler';
 import { createUniformStreamReader, type SharedUniformStream } from '../uniform-stream';
-import { cloneUniform, type UniformRecord, type UniformValue, type WebGLUniformName } from '../uniforms';
+import {
+	cloneUniform,
+	isManagedUniform,
+	type NoManagedUniforms,
+	type UniformRecord,
+	type UniformValue,
+	type WebGLUniformName,
+} from '../uniforms';
 import { all, err, isErr, ok, unit, type Result } from '../fx/result';
 import type { Surface, SurfaceClaim } from './surface';
 import {
@@ -39,7 +46,7 @@ export interface WebGLManager {
 	setRemoteFragmentShaderGroups(urlGroups: string[][]): Promise<Outcome>;
 	setupWholeScreenQuad(): Outcome;
 	updateUniform(uniform: WebGLUniformName, value: UniformValue): Outcome;
-	updateUniforms(values: UniformRecord): Outcome;
+	updateUniforms(values: UniformRecord & NoManagedUniforms): Outcome;
 	setUniformStream(stream: SharedUniformStream | null): Outcome;
 	paintCanvas(): Outcome;
 	resize(width: number, height: number): Outcome;
@@ -94,7 +101,7 @@ export interface RendererOptions {
 	height?: number;
 	/** Called after every successful paint with the painted size. */
 	onPaint?: (width: number, height: number) => void;
-	/** Receives asynchronous failures from uniform stream paints. */
+	/** Receives asynchronous failures from scheduled paints. */
 	onError?: (error: OffscreenWebGLError) => void;
 	scheduler?: FrameScheduler;
 	fetch?: (url: string) => Promise<Response>;
@@ -128,9 +135,24 @@ async function fetchShaderSource(
 	}
 }
 
+interface Program {
+	readonly handle: WebGLProgram;
+	readonly slots: Map<string, UniformSlot>;
+	readonly resolution?: UniformSlot;
+	readonly time?: UniformSlot;
+	readonly frame?: UniformSlot;
+	appliedSize?: readonly [number, number];
+}
+
 interface Compiled {
 	readonly shaders: WebGLShader[][];
-	readonly programs: WebGLProgram[][];
+	readonly programs: Program[];
+	readonly animated: boolean;
+}
+
+function findSlot(slots: Map<string, UniformSlot>, name: string, ...types: number[]): UniformSlot | undefined {
+	const slot = slots.get(name);
+	return slot && !slot.isArray && types.includes(slot.type) ? slot : undefined;
 }
 
 type VertexFor = (fragment: string) => Result<WebGLShader, OffscreenWebGLError>;
@@ -138,14 +160,13 @@ type VertexFor = (fragment: string) => Result<WebGLShader, OffscreenWebGLError>;
 function compileGroups(gl: GL, vertexFor: VertexFor, sources: string[][], urls?: string[][]): Result<Compiled, OffscreenWebGLError> {
 	const multipass = isMultipass(sources);
 	const shaders: WebGLShader[][] = [];
-	const programs: WebGLProgram[][] = [];
+	const programs: Program[] = [];
 	const release = () => {
 		shaders.forEach((group) => group.forEach((shader) => gl.deleteShader(shader)));
-		programs.forEach((group) => group.forEach((program) => gl.deleteProgram(program)));
+		programs.forEach(({ handle }) => gl.deleteProgram(handle));
 	};
 	for (let group = 0; group < sources.length; group++) {
 		shaders.push([]);
-		programs.push([]);
 		for (let pass = 0; pass < sources[group].length; pass++) {
 			const details = detailsFor(multipass, group, pass, urls?.[group]?.[pass]);
 			const shader = compileShader(gl, gl.FRAGMENT_SHADER, sources[group][pass], details);
@@ -155,10 +176,18 @@ function compileGroups(gl: GL, vertexFor: VertexFor, sources: string[][], urls?:
 			if (isErr(vertex)) return (release(), vertex);
 			const program = linkProgram(gl, vertex.value, shader.value, details);
 			if (isErr(program)) return (release(), program);
-			programs[group].push(program.value);
+			const handle = program.value;
+			const slots = activeUniforms(gl, handle);
+			programs.push({
+				handle,
+				slots,
+				resolution: findSlot(slots, 'u_resolution', gl.FLOAT_VEC2),
+				time: findSlot(slots, 'u_time', gl.FLOAT),
+				frame: findSlot(slots, 'u_frame', gl.FLOAT, gl.INT, gl.UNSIGNED_INT),
+			});
 		}
 	}
-	return ok({ shaders, programs });
+	return ok({ shaders, programs, animated: programs.some(({ time, frame }) => !!time || !!frame) });
 }
 
 // ── State ────────────────────────────────────────────────────────────────────
@@ -176,7 +205,6 @@ interface Gpu {
 	compiled: Compiled | null;
 	quads: Map<WebGLProgram, WebGLBuffer>;
 	framebuffers: readonly [Framebuffer, Framebuffer] | null;
-	slots: Map<WebGLProgram, Map<string, UniformSlot>>;
 	positions: Map<WebGLProgram, number>;
 	applied: Map<WebGLProgram, Map<WebGLUniformName, number>>;
 }
@@ -186,7 +214,6 @@ const emptyGpu = (): Gpu => ({
 	compiled: null,
 	quads: new Map(),
 	framebuffers: null,
-	slots: new Map(),
 	positions: new Map(),
 	applied: new Map(),
 });
@@ -203,8 +230,10 @@ export function createRenderer(surface: Surface, options: RendererOptions = {}):
 	let quadRequested = false;
 	const uniforms = { values: {} as UniformRecord, versions: new Map<WebGLUniformName, number>(), version: 0 };
 	const stats = { paints: 0, paintMs: 0, maxPaintMs: 0 };
-	let paused = false;
-	let frameInterval: number | null = null;
+	let pausedAt: number | null = null;
+	let startedAt: number | null = null;
+	let frame = 0;
+	let frameInterval = 1000 / DEFAULT_FRAME_RATE;
 	let frameTask: FrameTask | null = null;
 	let reportedPaintError: string | null = null;
 	let readStream: (() => UniformRecord | null) | null = null;
@@ -225,9 +254,9 @@ export function createRenderer(surface: Surface, options: RendererOptions = {}):
 
 	const releasePrograms = () => {
 		gpu.compiled?.shaders.forEach((group) => group.forEach((shader) => gl.deleteShader(shader)));
-		gpu.compiled?.programs.forEach((group) => group.forEach((program) => gl.deleteProgram(program)));
+		gpu.compiled?.programs.forEach(({ handle }) => gl.deleteProgram(handle));
 		gpu.quads.forEach((buffer) => gl.deleteBuffer(buffer));
-		gpu = { ...gpu, compiled: null, quads: new Map(), slots: new Map(), positions: new Map(), applied: new Map() };
+		gpu = { ...gpu, compiled: null, quads: new Map(), positions: new Map(), applied: new Map() };
 		quadRequested = false;
 	};
 
@@ -269,6 +298,7 @@ export function createRenderer(surface: Surface, options: RendererOptions = {}):
 		gpu = { ...gpu, compiled };
 		sources = { ...sources, fragment: { sources: groups, urls } };
 		syncClaim();
+		syncFrameTask();
 		return unit;
 	};
 
@@ -291,26 +321,36 @@ export function createRenderer(surface: Surface, options: RendererOptions = {}):
 
 	const setupWholeScreenQuad = (): Outcome => {
 		if (!sources.fragment) return invalidState('No program available to setup quad');
-		quadRequested = true;
-		if (!gpu.compiled) return unit;
-		for (const program of gpu.compiled.programs.flat()) {
-			const buffer = createQuadBuffer(gl, program);
+		for (const { handle } of gpu.compiled?.programs ?? []) {
+			const buffer = createQuadBuffer(gl, handle);
 			if (isErr(buffer)) return buffer;
-			gpu.quads.set(program, buffer.value);
+			gpu.quads.set(handle, buffer.value);
 		}
+		quadRequested = true;
+		syncFrameTask();
 		return unit;
 	};
 
 	// ── Uniforms ──
 
-	const updateUniform = (name: WebGLUniformName, value: UniformValue): Outcome => {
+	const managedUniformError = (name: string) => invalidInput(`${name} is supplied by the renderer`);
+
+	const storeUniform = (name: WebGLUniformName, value: UniformValue) => {
 		uniforms.values = { ...uniforms.values, [name]: cloneUniform(value) };
 		uniforms.versions.set(name, ++uniforms.version);
+	};
+
+	const updateUniform = (name: WebGLUniformName, value: UniformValue): Outcome => {
+		if (isManagedUniform(name)) return managedUniformError(name);
+		storeUniform(name, value);
 		return unit;
 	};
 
 	const updateUniforms = (values: UniformRecord): Outcome => {
-		Object.entries(values).forEach(([name, value]) => updateUniform(name as WebGLUniformName, value));
+		const entries = Object.entries(values);
+		const managed = entries.find(([name]) => isManagedUniform(name));
+		if (managed) return managedUniformError(managed[0]);
+		entries.forEach(([name, value]) => storeUniform(name as WebGLUniformName, value));
 		return unit;
 	};
 
@@ -330,9 +370,9 @@ export function createRenderer(surface: Surface, options: RendererOptions = {}):
 	};
 
 	/** Uploads only the uniforms whose version changed since this program last saw them. */
-	const applyUniforms = (program: WebGLProgram) => {
-		const applied = lookup(gpu.applied, program, () => new Map<WebGLUniformName, number>());
-		const slots = lookup(gpu.slots, program, () => activeUniforms(gl, program));
+	const applyUniforms = (program: Program, time: number) => {
+		const { handle, slots } = program;
+		const applied = lookup(gpu.applied, handle, () => new Map<WebGLUniformName, number>());
 		for (const name in uniforms.values) {
 			const uniform = name as WebGLUniformName;
 			const version = uniforms.versions.get(uniform)!;
@@ -341,6 +381,12 @@ export function createRenderer(surface: Surface, options: RendererOptions = {}):
 			const slot = slots.get(uniform);
 			if (slot) setUniform(gl, slot, uniforms.values[uniform]);
 		}
+		if (program.resolution && program.appliedSize !== size) {
+			setUniform(gl, program.resolution, size);
+			program.appliedSize = size;
+		}
+		if (program.time) setUniform(gl, program.time, time);
+		if (program.frame) setUniform(gl, program.frame, frame);
 	};
 
 	// ── Rendering ──
@@ -358,18 +404,18 @@ export function createRenderer(surface: Surface, options: RendererOptions = {}):
 	 * Every pass but the last renders into `pong` and then swaps, so the next pass samples the
 	 * previous output from texture unit 0. The very last pass renders to the surface.
 	 */
-	const renderPasses = (compiled: Compiled) => {
+	const renderPasses = (compiled: Compiled, time: number) => {
 		const [width, height] = size;
-		const passes = compiled.programs.flat();
+		const passes = compiled.programs;
 		let [ping, pong] = gpu.framebuffers ?? [];
 		passes.forEach((program, index) => {
 			gl.bindFramebuffer(gl.FRAMEBUFFER, index === passes.length - 1 ? null : (pong?.framebuffer ?? null));
 			gl.viewport(0, 0, width, height);
 			gl.clear(gl.COLOR_BUFFER_BIT);
-			gl.useProgram(program);
-			bindQuad(program);
+			gl.useProgram(program.handle);
+			bindQuad(program.handle);
 			gl.activeTexture(gl.TEXTURE0);
-			applyUniforms(program);
+			applyUniforms(program, time);
 			gl.bindTexture(gl.TEXTURE_2D, ping?.texture ?? null);
 			gl.drawArrays(gl.TRIANGLE_FAN, 0, 4);
 			[ping, pong] = [pong, ping];
@@ -377,14 +423,21 @@ export function createRenderer(surface: Surface, options: RendererOptions = {}):
 	};
 
 	const paintCanvas = (): Outcome => {
-		if (paused) return unit;
+		if (pausedAt !== null) return unit;
 		consumeUniformStream();
 		const compiled = gpu.compiled;
 		if (isLost() || !compiled) return unit;
+		if (usesPingPong() && !gpu.framebuffers) {
+			const result = setupPingPongBuffers();
+			if (isErr(result)) return result;
+		}
 		const start = performance.now();
+		const time = (start - (startedAt ?? start)) / 1000;
 		if (surface.canvas.width < size[0] || surface.canvas.height < size[1]) surface.fit();
-		withScissor(gl, size[0], size[1], () => renderPasses(compiled));
+		withScissor(gl, size[0], size[1], () => renderPasses(compiled, time));
 		options.onPaint?.(size[0], size[1]);
+		startedAt ??= start;
+		frame++;
 		const elapsed = performance.now() - start;
 		stats.paints++;
 		stats.paintMs += elapsed;
@@ -392,11 +445,12 @@ export function createRenderer(surface: Surface, options: RendererOptions = {}):
 		return unit;
 	};
 
-	// ── Uniform stream sampling ──
+	// ── Scheduled rendering ──
 
 	const onFrame = () => {
-		if (isLost() || !consumeUniformStream()) return;
+		if (isLost()) return;
 		try {
+			if (!consumeUniformStream() && !gpu.compiled?.animated) return;
 			const result = paintCanvas();
 			if (isErr(result)) reportPaintError(result.error);
 		} catch (cause) {
@@ -405,7 +459,7 @@ export function createRenderer(surface: Surface, options: RendererOptions = {}):
 	};
 
 	const syncFrameTask = () => {
-		if (!readStream || frameInterval === null || paused || destroyed) {
+		if (destroyed || pausedAt !== null || !quadRequested || !gpu.compiled || (!readStream && !gpu.compiled.animated)) {
 			frameTask?.cancel();
 			frameTask = null;
 		} else if (frameTask) frameTask.interval = frameInterval;
@@ -450,6 +504,8 @@ export function createRenderer(surface: Surface, options: RendererOptions = {}):
 		updateUniforms,
 
 		setUniformStream(stream) {
+			const managed = stream?.uniforms.find(([name]) => isManagedUniform(name));
+			if (managed) return managedUniformError(managed[0]);
 			readStream = stream ? createUniformStreamReader(stream) : null;
 			syncFrameTask();
 			return unit;
@@ -458,7 +514,7 @@ export function createRenderer(surface: Surface, options: RendererOptions = {}):
 		paintCanvas,
 
 		resize(width, height) {
-			size = [width, height];
+			if (size[0] !== width || size[1] !== height) size = [width, height];
 			syncClaim();
 			surface.fit();
 			if (usesPingPong() && !isLost()) {
@@ -469,22 +525,28 @@ export function createRenderer(surface: Surface, options: RendererOptions = {}):
 		},
 
 		setFrameRate(frameRate) {
-			if (!(frameRate > 0)) return invalidInput('Frame rate must be greater than 0');
+			if (!(frameRate > 0 && Number.isFinite(frameRate))) return invalidInput('Frame rate must be greater than 0');
 			frameInterval = 1000 / frameRate;
 			syncFrameTask();
 			return unit;
 		},
 
 		setPaused(next) {
-			if (next === paused) return unit;
-			paused = next;
+			if (next === (pausedAt !== null)) return unit;
+			const now = performance.now();
+			if (next) pausedAt = now;
+			else {
+				if (startedAt !== null) startedAt += now - pausedAt!;
+				pausedAt = null;
+			}
 			syncFrameTask();
-			return paused ? unit : paintCanvas();
+			return next ? unit : paintCanvas();
 		},
 
 		restoreContext() {
 			// Old handles died with the context; drop them without deleting.
 			gpu = emptyGpu();
+			syncFrameTask();
 			const requested = quadRequested;
 			if (sources.vertex) {
 				const result = applyVertexShader(sources.vertex.source, sources.vertex.url);
@@ -515,10 +577,10 @@ export function createRenderer(surface: Surface, options: RendererOptions = {}):
 
 		destroy() {
 			if (destroyed) return unit;
+			destroyed = true;
 			readStream = null;
 			syncFrameTask();
 			const lost = gl.isContextLost();
-			destroyed = true;
 			claim.release();
 			if (lost) return unit;
 			try {
@@ -533,7 +595,7 @@ export function createRenderer(surface: Surface, options: RendererOptions = {}):
 		},
 
 		takeStats() {
-			const taken = { ...stats, paused, width: size[0], height: size[1] };
+			const taken = { ...stats, paused: pausedAt !== null, width: size[0], height: size[1] };
 			Object.assign(stats, { paints: 0, paintMs: 0, maxPaintMs: 0 });
 			return ok(taken);
 		},

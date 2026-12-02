@@ -113,11 +113,9 @@ describe.each<Exclude<RuntimeMode, 'auto'>>(['worker', 'main-thread'])('visual (
 				session.setFragmentShaderGroups(groups),
 				session.setupWholeScreenQuad(),
 				session.resize(WIDTH, HEIGHT),
-				session.updateUniform('u_resolution', [WIDTH, HEIGHT]),
 			]) {
 				getOrThrow(await step);
 			}
-			getOrThrow(await session.paintCanvas());
 			const image = await vi.waitFor(() => {
 				const image = pixelsOf(canvas, WIDTH, HEIGHT);
 				expect(image.data.every((value, index) => index % 4 !== 3 || value === 255)).toBe(true);

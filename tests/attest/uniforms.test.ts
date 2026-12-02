@@ -2,6 +2,13 @@ import { attest } from '@ark/attest';
 import { it } from 'vitest';
 import type { UniformsOfSource } from '../../packages/core/src';
 
+type DynamicUniforms = {
+	[name: `u_${string}`]: number | boolean | readonly (number | boolean)[] | undefined;
+	u_resolution?: never;
+	u_time?: never;
+	u_frame?: never;
+};
+
 it('infers the exact types of supported uniforms', () => {
 	type Uniforms = UniformsOfSource<`uniform vec3 u_color; uniform float u_opacity;`>;
 	attest<{ u_color?: readonly [number, number, number]; u_opacity?: number }>({} as Uniforms);
@@ -14,7 +21,7 @@ it('ignores declarations inside comments', () => {
 
 it('uses broad props for partially dynamic source', () => {
 	type Uniforms = UniformsOfSource<`// ${string}`>;
-	attest<{ [name: `u_${string}`]: number | boolean | readonly (number | boolean)[] | undefined }>({} as Uniforms);
+	attest<DynamicUniforms>({} as Uniforms);
 });
 
 it('offers inferred uniform names as completions', () => {
@@ -47,5 +54,5 @@ it('infers int, bool, vector, matrix and array uniforms', () => {
 
 it('uses broad props for other preprocessor directives', () => {
 	type Uniforms = UniformsOfSource<`#version 300 es\n#define N 2\nuniform float u_a;`>;
-	attest<{ [name: `u_${string}`]: number | boolean | readonly (number | boolean)[] | undefined }>({} as Uniforms);
+	attest<DynamicUniforms>({} as Uniforms);
 });

@@ -9,7 +9,7 @@
 import { isDataCloneError, OffscreenWebGLError } from '../errors';
 import type { Runtime, Session } from '../runtime';
 import type { FrameTask } from '../frame-scheduler';
-import { diffUniforms, isEmpty, type UniformRecord } from '../uniforms';
+import { diffUniforms, isEmpty, isManagedUniform, type UniformRecord } from '../uniforms';
 import { isErr, type Result } from '../fx/result';
 import { acquireRelease, createScope, createSerialScope, delay, listen, type Scope, type SerialScope } from '../fx/scope';
 import { startStatsOverlay } from './stats-overlay';
@@ -120,7 +120,8 @@ export function createController(options: ControllerOptions): Controller {
 	/** Set when a shader input changed identity, so flush only serialises shaders when needed. */
 	let shadersDirty = false;
 
-	const effectiveUniforms = (): UniformRecord => ({ ...attributeUniforms, ...config.uniforms });
+	const effectiveUniforms = (): UniformRecord =>
+		Object.fromEntries(Object.entries({ ...attributeUniforms, ...config.uniforms }).filter(([name]) => !isManagedUniform(name)));
 
 	const setState = (patch: Partial<ViewState>) => {
 		const next = { ...state, ...patch };
@@ -201,7 +202,6 @@ export function createController(options: ControllerOptions): Controller {
 					const size = pixelSize(width, height, globalThis.devicePixelRatio || 1);
 					if (!size || (conn.size[0] === size[0] && conn.size[1] === size[1])) return;
 					conn.size = size;
-					fire(scope, conn.session.updateUniform('u_resolution', size));
 					void conn.session.resize(size[0], size[1]).then((result) => {
 						if (isErr(result) && !scope.closed) report(result.error, true);
 					});
@@ -360,7 +360,6 @@ export function createController(options: ControllerOptions): Controller {
 					...shaderSteps(session, plans.value),
 					session.updateUniforms(uniforms),
 					session.setFrameRate(refreshRate),
-					session.updateUniform('u_resolution', size),
 					session.resize(size[0], size[1]),
 				]);
 		if (conn.scope.closed) return;

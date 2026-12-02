@@ -2,7 +2,7 @@
 import { OffscreenWebGLError, shaderLabel, type ShaderDetails } from '../errors';
 import { err, ok, type Result } from '../fx/result';
 
-export type GL = WebGLRenderingContext;
+export type GL = WebGLRenderingContext | WebGL2RenderingContext;
 
 const lostOr = (gl: GL, kind: 'compile' | 'link' | 'invalid-state') => (gl.isContextLost() ? 'context-lost' : kind);
 
@@ -57,19 +57,71 @@ export function createQuadBuffer(gl: GL, program: WebGLProgram): Result<WebGLBuf
 	return ok(buffer);
 }
 
-/** Uploads a float or vec2/3/4 uniform. Values with no components are ignored. */
-export function setFloatUniform(gl: GL, location: WebGLUniformLocation, value: number | readonly number[]): void {
-	const [x, y, z, w] = typeof value === 'number' ? [value] : value;
-	switch (typeof value === 'number' ? 1 : value.length) {
-		case 1:
-			return gl.uniform1f(location, x);
-		case 2:
-			return gl.uniform2f(location, x, y);
-		case 3:
-			return gl.uniform3f(location, x, y, z);
-		case 4:
-			return gl.uniform4f(location, x, y, z, w);
+// ── Uniforms ─────────────────────────────────────────────────────────────────
+
+export interface UniformSlot {
+	readonly location: WebGLUniformLocation;
+	readonly type: number;
+	/** Array length, 1 for non-arrays. */
+	readonly size: number;
+}
+
+type Data = number[];
+type Setter = readonly [components: number, set: (gl: GL, location: WebGLUniformLocation, data: Data) => void];
+const gl2 = (gl: GL) => gl as WebGL2RenderingContext;
+
+// Keyed by GL type enum. Every type not listed is a sampler, set with one int.
+// prettier-ignore
+const SETTERS: Record<number, Setter> = {
+	0x1406: [1, (gl, l, d) => gl.uniform1fv(l, d)], // FLOAT
+	0x8b50: [2, (gl, l, d) => gl.uniform2fv(l, d)], // FLOAT_VEC2
+	0x8b51: [3, (gl, l, d) => gl.uniform3fv(l, d)], // FLOAT_VEC3
+	0x8b52: [4, (gl, l, d) => gl.uniform4fv(l, d)], // FLOAT_VEC4
+	0x1404: [1, (gl, l, d) => gl.uniform1iv(l, d)], // INT
+	0x8b53: [2, (gl, l, d) => gl.uniform2iv(l, d)], // INT_VEC2
+	0x8b54: [3, (gl, l, d) => gl.uniform3iv(l, d)], // INT_VEC3
+	0x8b55: [4, (gl, l, d) => gl.uniform4iv(l, d)], // INT_VEC4
+	0x8b56: [1, (gl, l, d) => gl.uniform1iv(l, d)], // BOOL
+	0x8b57: [2, (gl, l, d) => gl.uniform2iv(l, d)], // BOOL_VEC2
+	0x8b58: [3, (gl, l, d) => gl.uniform3iv(l, d)], // BOOL_VEC3
+	0x8b59: [4, (gl, l, d) => gl.uniform4iv(l, d)], // BOOL_VEC4
+	0x1405: [1, (gl, l, d) => gl2(gl).uniform1uiv(l, d)], // UNSIGNED_INT
+	0x8dc6: [2, (gl, l, d) => gl2(gl).uniform2uiv(l, d)], // UNSIGNED_INT_VEC2
+	0x8dc7: [3, (gl, l, d) => gl2(gl).uniform3uiv(l, d)], // UNSIGNED_INT_VEC3
+	0x8dc8: [4, (gl, l, d) => gl2(gl).uniform4uiv(l, d)], // UNSIGNED_INT_VEC4
+	0x8b5a: [4, (gl, l, d) => gl.uniformMatrix2fv(l, false, d)], // FLOAT_MAT2
+	0x8b5b: [9, (gl, l, d) => gl.uniformMatrix3fv(l, false, d)], // FLOAT_MAT3
+	0x8b5c: [16, (gl, l, d) => gl.uniformMatrix4fv(l, false, d)], // FLOAT_MAT4
+	0x8b65: [6, (gl, l, d) => gl2(gl).uniformMatrix2x3fv(l, false, d)], // FLOAT_MAT2x3
+	0x8b66: [8, (gl, l, d) => gl2(gl).uniformMatrix2x4fv(l, false, d)], // FLOAT_MAT2x4
+	0x8b67: [6, (gl, l, d) => gl2(gl).uniformMatrix3x2fv(l, false, d)], // FLOAT_MAT3x2
+	0x8b68: [12, (gl, l, d) => gl2(gl).uniformMatrix3x4fv(l, false, d)], // FLOAT_MAT3x4
+	0x8b69: [8, (gl, l, d) => gl2(gl).uniformMatrix4x2fv(l, false, d)], // FLOAT_MAT4x2
+	0x8b6a: [12, (gl, l, d) => gl2(gl).uniformMatrix4x3fv(l, false, d)], // FLOAT_MAT4x3
+};
+const SAMPLER: Setter = [1, (gl, l, d) => gl.uniform1iv(l, d)];
+
+/** The program's active uniforms by name. Arrays are listed under their bare name (`u_x`, not `u_x[0]`). */
+export function activeUniforms(gl: GL, program: WebGLProgram): Map<string, UniformSlot> {
+	const slots = new Map<string, UniformSlot>();
+	const count = gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS) as number;
+	for (let index = 0; index < count; index++) {
+		const info = gl.getActiveUniform(program, index);
+		const location = info && gl.getUniformLocation(program, info.name);
+		if (info && location) slots.set(info.name.replace(/\[0\]$/, ''), { location, type: info.type, size: info.size });
 	}
+	return slots;
+}
+
+/**
+ * Uploads a uniform with the call matching its declared type. Matrices are column-major; arrays are
+ * flat. Booleans become 0 or 1. Values whose length does not fit the declaration are ignored.
+ */
+export function setUniform(gl: GL, slot: UniformSlot, value: number | boolean | readonly (number | boolean)[]): void {
+	const [components, set] = SETTERS[slot.type] ?? SAMPLER;
+	const data = typeof value === 'object' ? value.map(Number) : [Number(value)];
+	if (!data.length || data.length % components !== 0 || data.length > components * slot.size) return;
+	set(gl, slot.location, data);
 }
 
 /** Runs `draw` with the scissor test restricted to the given size, then restores the previous state. */

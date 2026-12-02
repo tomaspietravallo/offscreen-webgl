@@ -1,16 +1,18 @@
 import { OffscreenWebGLError } from './errors';
-import type { UniformRecord, WebGLUniformName } from './uniforms';
+import type { UniformComponent, UniformRecord, WebGLUniformName } from './uniforms';
 
-export type UniformStreamValue = number | ArrayLike<number>;
+/** Booleans are stored as 0 or 1. Vectors, matrices and arrays are flat. */
+export type UniformStreamValue = UniformComponent | ArrayLike<UniformComponent>;
 type UniformValues = Record<WebGLUniformName, UniformStreamValue>;
 type Snapshot = UniformRecord;
-type StreamValue<V> = V extends number
-	? number
-	: V extends readonly number[]
+type Scalar<V> = V extends boolean ? UniformComponent : number;
+type StreamValue<V> = V extends UniformComponent
+	? Scalar<V>
+	: V extends readonly UniformComponent[]
 		? number extends V['length']
-			? ArrayLike<number>
-			: { readonly [K in keyof V]: number } | (ArrayBufferView & ArrayLike<number>)
-		: ArrayLike<number>;
+			? ArrayLike<UniformComponent>
+			: { readonly [K in keyof V]: Scalar<V[K]> } | (ArrayBufferView & ArrayLike<number>)
+		: ArrayLike<UniformComponent>;
 export type UniformStreamValues<T extends UniformValues> = { [K in keyof T]: StreamValue<T[K]> };
 
 /** `[name, components]` where 0 components means a scalar float. */
@@ -33,22 +35,25 @@ export interface UniformStream<T extends UniformValues = UniformValues> {
 	subscribe(listener: (values: Snapshot) => void): () => void;
 }
 
-const isVector = (value: UniformStreamValue): value is ArrayLike<number> =>
+const isVector = (value: UniformStreamValue): value is ArrayLike<UniformComponent> =>
 	Array.isArray(value) || (ArrayBuffer.isView(value) && !(value instanceof DataView));
 
-const toArray = (value: ArrayLike<number>): number[] => Array.from(value);
+const isComponent = (value: unknown): value is UniformComponent => typeof value === 'number' || typeof value === 'boolean';
+
+const toNumbers = (value: UniformComponent | ArrayLike<UniformComponent>): number | number[] =>
+	isComponent(value) ? Number(value) : Array.from(value, Number);
 
 function matchesShape(value: UniformStreamValue, length: number): boolean {
-	if (length === 0) return typeof value === 'number';
+	if (length === 0) return isComponent(value);
 	if (!isVector(value) || value.length !== length) return false;
 	// Index explicitly: sparse arrays have holes that iteration helpers would skip.
-	for (let i = 0; i < length; i++) if (typeof value[i] !== 'number') return false;
+	for (let i = 0; i < length; i++) if (!isComponent(value[i])) return false;
 	return true;
 }
 
-function sameValue(a: number | number[] | undefined, b: UniformStreamValue): boolean {
-	if (typeof b === 'number') return Object.is(a, b);
-	return Array.isArray(a) && a.length === b.length && a.every((component, index) => Object.is(component, b[index]));
+function sameValue(a: Snapshot[WebGLUniformName] | undefined, b: UniformStreamValue): boolean {
+	if (isComponent(b)) return Object.is(a, Number(b));
+	return Array.isArray(a) && a.length === b.length && a.every((component, index) => Object.is(component, Number(b[index])));
 }
 
 const invalid = (message: string) => new OffscreenWebGLError('invalid-input', message);
@@ -56,9 +61,9 @@ const invalid = (message: string) => new OffscreenWebGLError('invalid-input', me
 function layoutOf(initial: UniformValues): Layout {
 	return Object.entries(initial).map(([name, value]) => {
 		if (!name.startsWith('u_') || name === 'u_resolution') throw invalid(`Cannot stream uniform ${name}`);
-		const length = typeof value === 'number' ? 0 : isVector(value) ? value.length : -1;
-		if (length < 0 || length > 4 || !matchesShape(value, length)) {
-			throw invalid(`Uniform ${name} must be a number or a vector with 1 to 4 numbers`);
+		const length = isComponent(value) ? 0 : isVector(value) && value.length > 0 ? value.length : -1;
+		if (length < 0 || !matchesShape(value, length)) {
+			throw invalid(`Uniform ${name} must be a number, a boolean, or a non-empty array of them`);
 		}
 		return [name as WebGLUniformName, length] as const;
 	});
@@ -96,7 +101,7 @@ export function createUniformStream<const T extends UniformValues>(initial: T): 
 		let offset = 0;
 		layout.forEach(([name]) => {
 			const value = values[name];
-			(typeof value === 'number' ? [value] : value).forEach((component) => (data[offset++] = component));
+			(Array.isArray(value) ? value : [value]).forEach((component) => (data[offset++] = Number(component)));
 		});
 		if (shared) {
 			// Seqlock: an odd version tells readers a write is in progress.
@@ -118,7 +123,7 @@ export function createUniformStream<const T extends UniformValues>(initial: T): 
 		if (!changed.length) return;
 		values = {
 			...values,
-			...Object.fromEntries(changed.map(([name, value]) => [name, typeof value === 'number' ? value : toArray(value)])),
+			...Object.fromEntries(changed.map(([name, value]) => [name, toNumbers(value)])),
 		};
 		publish();
 	};

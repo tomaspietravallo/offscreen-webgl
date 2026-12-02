@@ -17,6 +17,8 @@ Framework-agnostic WebGL fragment shader rendering with an OffscreenCanvas and a
 - Framework agnostic: a standard custom element, plus an optional thin React wrapper.
 - Pass uniforms as props, properties or attributes, or use a uniform stream for frequent updates.
 - Compose multiple shader passes with framebuffer effects.
+- WebGL2 and GLSL ES 3.00 (`#version 300 es`), with a WebGL1 opt-out.
+- Typed uniforms of every non-sampler GLSL type: floats, ints, uints, bools, vectors, matrices and arrays.
 - Zero dependencies.
 
 ## Packages
@@ -59,7 +61,7 @@ export default function App() {
 }
 ```
 
-`u_*` props become uniforms, `f_*` props are serialised and run next to the renderer (names containing `each` run every frame), and `onReady` / `onError` map to the element's events. The component renders on the server and starts on the client after hydration.
+`u_*` props become uniforms (typed from the shader source; matrices and arrays are flat, column-major arrays), `webgl2={false}` renders with WebGL1, `f_*` props are serialised and run next to the renderer (names containing `each` run every frame), and `onReady` / `onError` map to the element's events. The component renders on the server and starts on the client after hydration.
 
 ## Custom element
 
@@ -83,20 +85,21 @@ export default function App() {
 </script>
 ```
 
-| Property                | Attribute                 | Notes                                                                         |
-| ----------------------- | ------------------------- | ----------------------------------------------------------------------------- |
-| `vertexShader`          | `vertex-shader`           |                                                                               |
-| `vertexShaderURL`       | `vertex-shader-url`       |                                                                               |
-| `fragmentShader`        | `fragment-shader`         | Property also accepts `string[][]` for multipass groups.                      |
-| `fragmentShaderURL`     | `fragment-shader-url`     | Property also accepts `string[][]`.                                           |
-| `refreshRate`           | `refresh-rate`            | Frames per second for `f_each*` callbacks. Default 30.                        |
-| `pauseWhenHidden`       | `pause-when-hidden`       | Default `true`. Set the attribute to `"false"` to keep rendering.             |
-| `disableResizeObserver` | `disable-resize-observer` |                                                                               |
-| `uniforms`              | `u_*`                     | Attribute values are `"1.5"` or `"1, 0, 0"`. HTML lowercases attribute names. |
-| `functions`             |                           | `f_*` callbacks.                                                              |
-| `uniformStream`         |                           | See `createUniformStream`.                                                    |
-| `runtime`               |                           | See below.                                                                    |
-| `stats`                 | `stats`                   | Development only: overlay with frame rate, paint time, mode, size and status. |
+| Property                | Attribute                 | Notes                                                                                                                        |
+| ----------------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `vertexShader`          | `vertex-shader`           |                                                                                                                              |
+| `vertexShaderURL`       | `vertex-shader-url`       |                                                                                                                              |
+| `fragmentShader`        | `fragment-shader`         | Property also accepts `string[][]` for multipass groups.                                                                     |
+| `fragmentShaderURL`     | `fragment-shader-url`     | Property also accepts `string[][]`.                                                                                          |
+| `webgl2`                | `webgl2`                  | Default `true` (`unsupported` error without WebGL2). Set to `false` / `"false"` to render with WebGL1.                       |
+| `refreshRate`           | `refresh-rate`            | Frames per second for `f_each*` callbacks. Default 30.                                                                       |
+| `pauseWhenHidden`       | `pause-when-hidden`       | Default `true`. Set the attribute to `"false"` to keep rendering.                                                            |
+| `disableResizeObserver` | `disable-resize-observer` |                                                                                                                              |
+| `uniforms`              | `u_*`                     | Attribute values are `"1.5"`, `"true"` or `"1, 0, 0"` (vectors, matrices and arrays, flat). HTML lowercases attribute names. |
+| `functions`             |                           | `f_*` callbacks.                                                                                                             |
+| `uniformStream`         |                           | See `createUniformStream`.                                                                                                   |
+| `runtime`               |                           | See below.                                                                                                                   |
+| `stats`                 | `stats`                   | Development only: overlay with frame rate, paint time, mode, size and status.                                                |
 
 The element puts its `<canvas>` in the light DOM (reusing a child `<canvas>` if there is one) and reflects `data-loading`, `data-ready` and `data-error` on both.
 

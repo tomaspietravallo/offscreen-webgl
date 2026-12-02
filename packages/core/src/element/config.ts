@@ -1,5 +1,5 @@
 /** The element's reactive inputs, their defaults, and the pure functions that interpret them. */
-import { DEFAULT_FS_SHADER, DEFAULT_VS_SHADER } from '../defaults';
+import { DEFAULT_FS_SHADER } from '../defaults';
 import { OffscreenWebGLError, type ShaderStage } from '../errors';
 import { DEFAULT_FRAME_RATE, type RunOnWorkerContextFn } from '../renderer/renderer';
 import type { UniformStream } from '../uniform-stream';
@@ -12,6 +12,8 @@ export interface OffscreenWebGLConfig {
 	vertexShaderURL: string | undefined;
 	fragmentShader: string | string[][] | undefined;
 	fragmentShaderURL: string | string[][] | undefined;
+	/** Render with WebGL2 (`unsupported` error where unavailable); `false` uses WebGL1. Changing it reconnects. */
+	webgl2: boolean;
 	/** Frames per second for `f_each*` callbacks and uniform stream paints. */
 	refreshRate: number;
 	disableResizeObserver: boolean;
@@ -31,6 +33,7 @@ export const defaultConfig: Readonly<OffscreenWebGLConfig> = Object.freeze({
 	vertexShaderURL: undefined,
 	fragmentShader: undefined,
 	fragmentShaderURL: undefined,
+	webgl2: true,
 	refreshRate: DEFAULT_FRAME_RATE,
 	disableResizeObserver: false,
 	pauseWhenHidden: true,
@@ -40,8 +43,8 @@ export const defaultConfig: Readonly<OffscreenWebGLConfig> = Object.freeze({
 	stats: false,
 });
 
-/** What the worker needs to build the shader pipeline. */
-export type VertexPlan = { readonly kind: 'source'; readonly source: string } | { readonly kind: 'url'; readonly url: string };
+/** What the worker needs to build the shader pipeline. A `null` vertex source means the default for each fragment. */
+export type VertexPlan = { readonly kind: 'source'; readonly source: string | null } | { readonly kind: 'url'; readonly url: string };
 
 export type FragmentPlan =
 	| { readonly kind: 'groups'; readonly groups: string[][] }
@@ -69,7 +72,7 @@ export function planShaders(config: OffscreenWebGLConfig): Result<ShaderPlans, O
 				resolveURL(config.vertexShaderURL, 'vertex'),
 				map((url): VertexPlan => ({ kind: 'url', url }))
 			)
-		: ok({ kind: 'source', source: config.vertexShader ?? DEFAULT_VS_SHADER });
+		: ok({ kind: 'source', source: config.vertexShader ?? null });
 	if (vertex._tag === 'Err') return vertex;
 
 	const { fragmentShaderURL, fragmentShader = DEFAULT_FS_SHADER } = config;

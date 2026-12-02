@@ -17,6 +17,7 @@ import {
 	type RunOnWorkerContextFnName,
 	type Runtime,
 	type ShaderUniformProps,
+	type UniformComponent,
 	type UniformRecord,
 	type UniformStream,
 } from '@offscreen-webgl/core';
@@ -26,6 +27,8 @@ export interface OffscreenWebGLProps<V, F, VURL, FURL> {
 	vertexShaderURL?: VURL;
 	fragmentShader?: F;
 	fragmentShaderURL?: FURL;
+	/** Render with WebGL2 (`unsupported` error where unavailable). Default `true`; `false` uses WebGL1. */
+	webgl2?: boolean;
 	refreshRate?: number;
 	disableResizeObserver?: boolean;
 	uniformStream?: UniformStream;
@@ -51,7 +54,9 @@ function splitProps(rest: Record<string, unknown>) {
 	for (const key in rest) {
 		const value = rest[key];
 		if (key.startsWith('u_'))
-			uniforms[key as keyof UniformRecord] = Array.isArray(value) ? Array.from(value as number[]) : (value as number);
+			uniforms[key as keyof UniformRecord] = Array.isArray(value)
+				? Array.from(value as UniformComponent[])
+				: (value as UniformComponent);
 		else if (key.startsWith('f_')) functions[key] = value as RunOnWorkerContextFn;
 	}
 	return { uniforms, functions };
@@ -68,6 +73,7 @@ export function OffscreenWebGL<
 		vertexShaderURL,
 		fragmentShader,
 		fragmentShaderURL,
+		webgl2,
 		refreshRate,
 		disableResizeObserver,
 		uniformStream,
@@ -122,6 +128,7 @@ export function OffscreenWebGL<
 			vertexShaderURL,
 			fragmentShader,
 			fragmentShaderURL,
+			webgl2,
 			refreshRate,
 			disableResizeObserver,
 			pauseWhenHidden,

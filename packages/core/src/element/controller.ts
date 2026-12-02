@@ -79,6 +79,7 @@ interface Connection {
 	readonly scope: Scope;
 	readonly session: Session;
 	readonly effects: Effects;
+	readonly webgl2: boolean;
 	size: [number, number];
 	sent: Sent | null;
 	/** Incremented on every shader rebuild so stale completions are ignored. */
@@ -306,6 +307,8 @@ export function createController(options: ControllerOptions): Controller {
 		const conn = connection;
 		const sent = conn?.sent;
 		if (!conn || !sent || conn.scope.closed) return;
+		// The context type is fixed per session, so switching it starts a new one on the same canvas.
+		if (conn.webgl2 !== config.webgl2) return (disconnect(), connect(conn.canvas));
 		const { session } = conn;
 
 		if (shadersDirty) {
@@ -390,7 +393,7 @@ export function createController(options: ControllerOptions): Controller {
 		disconnect();
 		setState({ loading: true, ready: false, error: null });
 
-		const session = options.runtime().connect(canvas);
+		const session = options.runtime().connect(canvas, { webgl2: config.webgl2 });
 		if (isErr(session)) return report(session.error, true);
 
 		const scope = createScope();
@@ -405,6 +408,7 @@ export function createController(options: ControllerOptions): Controller {
 				visibility: createSerialScope(scope),
 				stats: createSerialScope(scope),
 			},
+			webgl2: config.webgl2,
 			size: initialSize(canvas),
 			sent: null,
 			generation: 0,

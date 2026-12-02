@@ -2,7 +2,7 @@
 import type { SerializedOffscreenWebGLError } from './errors';
 
 export type Command =
-	| { type: 'INIT'; proxyId: string; canvasId: string; output?: OffscreenCanvas; width: number; height: number }
+	| { type: 'INIT'; proxyId: string; canvasId: string; output?: OffscreenCanvas; width: number; height: number; webgl2: boolean }
 	| { type: 'RELEASE'; canvasId: string }
 	| { type: 'CALL_METHOD'; proxyId: string; id: string; method: string; args: unknown[] }
 	| { type: 'EVAL_FN'; proxyId: string; id: string; key: string; fn: string; onEachFrame: boolean }

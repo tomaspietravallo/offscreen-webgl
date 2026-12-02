@@ -1,6 +1,6 @@
 {
 	"name": "@offscreen-webgl/react",
-	"version": "0.4.0",
+	"version": "1.0.0",
 	"description": "React component for @offscreen-webgl/core: render WebGL shaders with OffscreenCanvas and a Web Worker",
 	"homepage": "https://tomaspietravallo.github.io/offscreen-webgl/",
 	"bugs": {
@@ -43,7 +43,7 @@
 	"author": "Tomás Pietravallo",
 	"license": "MIT",
 	"dependencies": {
-		"@offscreen-webgl/core": "0.4.0"
+		"@offscreen-webgl/core": "1.0.0"
 	},
 	"peerDependencies": {
 		"react": ">=17"

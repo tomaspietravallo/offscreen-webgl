@@ -202,9 +202,8 @@ async function serve(render, script, type, run) {
 		// esbuild does not bundle workers: serve the core's worker next to the bundle, as an app would.
 		else if (request.url === '/worker.js')
 			readFile(join(installed('core'), 'dist/worker.js')).then((worker) =>
-				response.writeHead(200, { 'content-type': 'text/javascript' }).end(worker)
+				response.writeHead(200, { 'content-type': 'text/javascript', 'content-security-policy': STRICT_CSP }).end(worker)
 			);
-		// No `blob:`, `data:` or `unsafe-eval`: the worker must load as a same-origin file.
 		else if (request.url === '/')
 			response.writeHead(200, { 'content-type': 'text/html', 'content-security-policy': STRICT_CSP }).end(page);
 		else response.writeHead(404).end();

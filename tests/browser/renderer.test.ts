@@ -168,8 +168,6 @@ describe('renderer (browser)', () => {
 	it('createSurface returns ok when WebGL is available', () => {
 		const surface = createSurface(canvas);
 		expect(surface._tag).toBe('Ok');
-		manager = create(canvas);
-		expect(manager.surface.renderers).toBe(1);
 	});
 
 	// ── Solid colour render ─────────────────────────────────────────────────
@@ -180,7 +178,7 @@ describe('renderer (browser)', () => {
 		const paintResult = manager.paintCanvas();
 		expect(paintResult._tag).toBe('Ok');
 
-		const gl = manager.getGLContext();
+		const gl = canvas.getContext('webgl')!;
 		// Sample two pixels to confirm the whole canvas is red.
 		expect(readPixel(gl, 0, 0)).toEqual([255, 0, 0, 255]);
 		expect(readPixel(gl, 1, 1)).toEqual([255, 0, 0, 255]);
@@ -203,7 +201,7 @@ describe('renderer (browser)', () => {
 		manager.updateUniform('u_resolution', [4, 4]);
 		expect(manager.paintCanvas()._tag).toBe('Ok');
 
-		const gl = manager.getGLContext();
+		const gl = canvas.getContext('webgl')!;
 
 		// readPixels y=0 is the bottom row in WebGL clip space.
 		expectPixelNear(readPixel(gl, 0, 0), [32, 32, 0, 255]); // bottom-left
@@ -221,7 +219,7 @@ describe('renderer (browser)', () => {
 		manager.updateUniform('u_color', [0, 0, 1]);
 		manager.paintCanvas();
 
-		const gl = manager.getGLContext();
+		const gl = canvas.getContext('webgl')!;
 		expect(readPixel(gl, 1, 1)).toEqual([0, 0, 255, 255]);
 
 		// Update to green and repaint.
@@ -237,13 +235,13 @@ describe('renderer (browser)', () => {
 		manager.updateUniform('u_color', [1, 0, 0]);
 		manager.paintCanvas();
 
-		const gl = manager.getGLContext();
+		const gl = canvas.getContext('webgl')!;
 		expect(readPixel(gl, 2, 2)).toEqual([255, 0, 0, 255]);
 	});
 
 	it('looks up uniform locations once and uploads only changed uniforms', () => {
 		manager = buildManager(UNIFORM_COLOR_FS);
-		const gl = manager.getGLContext();
+		const gl = canvas.getContext('webgl')!;
 		manager.updateUniform('u_color', [1, 0, 0]);
 		manager.updateUniform('u_unused', 1);
 		manager.paintCanvas();
@@ -273,7 +271,7 @@ describe('renderer (browser)', () => {
 			u_weights: [0.5, 0.25, 0.125],
 		});
 		expect(manager.paintCanvas()._tag).toBe('Ok');
-		const gl = manager.getGLContext();
+		const gl = canvas.getContext('webgl')!;
 		expect(readPixel(gl, 1, 1)).toEqual([0, 255, 0, 255]);
 		expect(manager.checkWebGLVitals()._tag).toBe('Ok');
 
@@ -335,36 +333,6 @@ describe('renderer (browser)', () => {
 		expect(errorOf(fragment)).toMatchObject({ kind: 'fetch', message: `Failed to fetch Fragment shader (group 0, pass 0, ${url})` });
 	});
 
-	it('reports a failing per-frame callback once and keeps running the others', async () => {
-		const onError = vi.fn();
-		manager = create(canvas, { width: 4, height: 4, onError });
-		let frames = 0;
-		manager.runOnContext(
-			'f_each_bad',
-			() => {
-				throw new Error('boom');
-			},
-			true
-		);
-		manager.runOnContext('f_each_count', () => frames++, true);
-		manager.setFrameRate(240);
-		await vi.waitFor(() => expect(frames).toBeGreaterThan(5));
-		expect(onError).toHaveBeenCalledTimes(1);
-		expect(onError.mock.calls[0][0]).toMatchObject({
-			kind: 'callback',
-			message: 'f_each_bad threw',
-			cause: expect.objectContaining({ message: 'boom' }),
-		});
-		manager.runOnContext(
-			'f_each_bad',
-			() => {
-				throw new Error('boom');
-			},
-			true
-		);
-		await vi.waitFor(() => expect(onError).toHaveBeenCalledTimes(2));
-	});
-
 	it('takeStats counts paints since the last call and resets', () => {
 		manager = buildManager(SOLID_RED_FS);
 		manager.resize(4, 4);
@@ -413,7 +381,7 @@ describe('renderer (browser)', () => {
 			// resize creates the FBOs (usesPingPongGroups=true) and calls paintCanvas internally
 			expect(manager.resize(4, 4)._tag).toBe('Ok');
 
-			const gl = manager.getGLContext();
+			const gl = canvas.getContext('webgl')!;
 			expect(readPixel(gl, 1, 1)).toEqual([0, 0, 255, 255]);
 			expect(readPixel(gl, 2, 2)).toEqual([0, 0, 255, 255]);
 		});
@@ -427,7 +395,7 @@ describe('renderer (browser)', () => {
 		manager.setupWholeScreenQuad();
 		manager.updateUniform('u_color', [1, 0, 0]);
 		expect(manager.resize(4, 4)._tag).toBe('Ok');
-		const gl = manager.getGLContext();
+		const gl = offscreen.getContext('webgl')!;
 		const extension = gl.getExtension('WEBGL_lose_context')!;
 		const lost = new Promise((resolve) =>
 			offscreen.addEventListener('webglcontextlost', (event) => resolve(event.preventDefault()), { once: true })

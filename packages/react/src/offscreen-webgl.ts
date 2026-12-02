@@ -13,8 +13,6 @@ import {
 	Result,
 	type OffscreenWebGLElement,
 	type OffscreenWebGLError,
-	type RunOnWorkerContextFn,
-	type RunOnWorkerContextFnName,
 	type Runtime,
 	type ShaderUniformProps,
 	type UniformComponent,
@@ -39,27 +37,23 @@ export interface OffscreenWebGLProps<V, F, VURL, FURL> {
 	stats?: boolean;
 	/** Render with a specific runtime, e.g. `createRuntime({ mode: 'main-thread' })`. Read on mount. */
 	runtime?: Runtime;
-
-	[key: RunOnWorkerContextFnName]: RunOnWorkerContextFn;
 }
 
 const FILL: CSSProperties = { display: 'block', width: '100%', height: '100%' };
 
 const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
-/** Splits `u_*` uniforms (copied, so later mutation of a prop array is detected) and `f_*` functions. */
-function splitProps(rest: Record<string, unknown>) {
+/** Copies uniform arrays so later mutation of a prop array is detected. */
+function readUniformProps(rest: Record<string, unknown>): UniformRecord {
 	const uniforms: UniformRecord = {};
-	const functions: Record<string, RunOnWorkerContextFn> = {};
 	for (const key in rest) {
 		const value = rest[key];
 		if (key.startsWith('u_'))
 			uniforms[key as keyof UniformRecord] = Array.isArray(value)
 				? Array.from(value as UniformComponent[])
 				: (value as UniformComponent);
-		else if (key.startsWith('f_')) functions[key] = value as RunOnWorkerContextFn;
 	}
-	return { uniforms, functions };
+	return uniforms;
 }
 
 export function OffscreenWebGL<
@@ -134,7 +128,7 @@ export function OffscreenWebGL<
 			pauseWhenHidden,
 			stats,
 			uniformStream,
-			...splitProps(rest),
+			uniforms: readUniformProps(rest),
 		});
 	});
 

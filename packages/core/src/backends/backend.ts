@@ -9,7 +9,6 @@ export interface Backend {
 	readonly mode: 'worker' | 'main-thread';
 	init(init: EngineInit): Result<void, OffscreenWebGLError>;
 	call(proxyId: string, method: string, args: unknown[]): Outcome;
-	run(proxyId: string, key: string, source: string, onEachFrame: boolean): Outcome;
 	release(canvasId: string): void;
 }
 

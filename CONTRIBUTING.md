@@ -21,7 +21,7 @@ packages/
     src/
       index.ts         Public API
       element/         <offscreen-webgl>: config, the controller holding all behaviour, the element shell, define()
-      renderer/        createRenderer (the `manager` given to f_* callbacks), the shared surface, WebGL helpers
+      renderer/        createRenderer, the shared surface, WebGL helpers
       worker/          createWorkerHost (adapts the engine to worker messages) and the worker entry
       engine.ts        createEngine: runs renderers that share one WebGL context, in order per session
       backends/        Where the engine runs: main-thread.ts (in-process) and worker.ts (Web Worker)

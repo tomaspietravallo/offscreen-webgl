@@ -61,7 +61,7 @@ export default function App() {
 }
 ```
 
-`u_*` props become uniforms (typed from the shader source; matrices and arrays are flat, column-major arrays), `webgl2={false}` renders with WebGL1, `f_*` props are serialised and run next to the renderer (names containing `each` run every frame), and `onReady` / `onError` map to the element's events. The component renders on the server and starts on the client after hydration.
+`u_*` props become uniforms (typed from the shader source; matrices and arrays are flat, column-major arrays), `webgl2={false}` renders with WebGL1, and `onReady` / `onError` map to the element's events. The component renders on the server and starts on the client after hydration.
 
 ## Custom element
 
@@ -92,11 +92,10 @@ export default function App() {
 | `fragmentShader`        | `fragment-shader`         | Property also accepts `string[][]` for multipass groups.                                                                     |
 | `fragmentShaderURL`     | `fragment-shader-url`     | Property also accepts `string[][]`.                                                                                          |
 | `webgl2`                | `webgl2`                  | Default `true` (`unsupported` error without WebGL2). Set to `false` / `"false"` to render with WebGL1.                       |
-| `refreshRate`           | `refresh-rate`            | Frames per second for `f_each*` callbacks. Default 30.                                                                       |
+| `refreshRate`           | `refresh-rate`            | Maximum frames per second for uniform stream updates. Default 30.                                                            |
 | `pauseWhenHidden`       | `pause-when-hidden`       | Default `true`. Set the attribute to `"false"` to keep rendering.                                                            |
 | `disableResizeObserver` | `disable-resize-observer` |                                                                                                                              |
 | `uniforms`              | `u_*`                     | Attribute values are `"1.5"`, `"true"` or `"1, 0, 0"` (vectors, matrices and arrays, flat). HTML lowercases attribute names. |
-| `functions`             |                           | `f_*` callbacks.                                                                                                             |
 | `uniformStream`         |                           | See `createUniformStream`.                                                                                                   |
 | `runtime`               |                           | See below.                                                                                                                   |
 | `stats`                 | `stats`                   | Development only: overlay with frame rate, paint time, mode, size and status.                                                |
@@ -120,11 +119,11 @@ The worker is a separate file, `@offscreen-webgl/core/worker.js`, loaded with th
 - With esbuild or other tools that do not follow the pattern, serve `@offscreen-webgl/core/worker.js` next to your bundle, or pass its URL: `createRuntime({ createWorker: () => new Worker(url, { type: 'module' }) })`.
 - If the worker script cannot load, `auto` mode renders on the main thread instead, before it takes over any canvas.
 
-The worker needs no `blob:` source, so a Content Security Policy with `worker-src 'self'` is enough. `f_*` callbacks are still compiled with `new Function`, which a policy without `'unsafe-eval'` blocks.
+A Content Security Policy can allow the same-origin worker with `worker-src 'self'`.
 
 ## Errors
 
-Every failure is an `OffscreenWebGLError` with a `kind`: `compile`, `link`, `fetch`, `context-lost`, `callback`, `worker`, `unsupported`, `invalid-input`, `invalid-state` or `cleanup`. Renderer methods available to `f_*` callbacks return a tagged `Result` (`{ _tag: 'Ok', value }` or `{ _tag: 'Err', error }`) instead of throwing. The `Result` helpers are exported.
+Every failure is an `OffscreenWebGLError` with a `kind`: `compile`, `link`, `fetch`, `context-lost`, `worker`, `unsupported`, `invalid-input`, `invalid-state` or `cleanup`. Session methods return a tagged `Result` (`{ _tag: 'Ok', value }` or `{ _tag: 'Err', error }`) instead of throwing. The `Result` helpers are exported.
 
 ## Project links
 

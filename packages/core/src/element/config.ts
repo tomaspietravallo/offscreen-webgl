@@ -1,7 +1,7 @@
 /** The element's reactive inputs, their defaults, and the pure functions that interpret them. */
 import { DEFAULT_FS_SHADER } from '../defaults';
 import { OffscreenWebGLError, type ShaderStage } from '../errors';
-import { DEFAULT_FRAME_RATE, type RunOnWorkerContextFn } from '../renderer/renderer';
+import { DEFAULT_FRAME_RATE } from '../renderer/renderer';
 import type { UniformStream } from '../uniform-stream';
 import type { UniformRecord } from '../uniforms';
 import { all, err, map, ok, tryCatch, type Result } from '../fx/result';
@@ -14,7 +14,7 @@ export interface OffscreenWebGLConfig {
 	fragmentShaderURL: string | string[][] | undefined;
 	/** Render with WebGL2 (`unsupported` error where unavailable); `false` uses WebGL1. Changing it reconnects. */
 	webgl2: boolean;
-	/** Frames per second for `f_each*` callbacks and uniform stream paints. */
+	/** Maximum frames per second for uniform stream updates. */
 	refreshRate: number;
 	disableResizeObserver: boolean;
 	/** Pause rendering while offscreen, in a hidden tab, or skipped by `content-visibility`. */
@@ -22,8 +22,6 @@ export interface OffscreenWebGLConfig {
 	uniformStream: UniformStream | null;
 	/** `u_*` uniforms. Merged over uniforms declared as `u_*` attributes. */
 	uniforms: UniformRecord;
-	/** `f_*` functions serialised to the worker. Keys containing `each` run on every frame. */
-	functions: Record<string, RunOnWorkerContextFn>;
 	/** Development only: show an overlay with frame rate, paint time, mode, size and status. */
 	stats: boolean;
 }
@@ -39,7 +37,6 @@ export const defaultConfig: Readonly<OffscreenWebGLConfig> = Object.freeze({
 	pauseWhenHidden: true,
 	uniformStream: null,
 	uniforms: {},
-	functions: {},
 	stats: false,
 });
 
@@ -97,11 +94,6 @@ export function planShaders(config: OffscreenWebGLConfig): Result<ShaderPlans, O
 /** A stable identity for the shader inputs, used to detect when the pipeline must be rebuilt. */
 export const shaderKey = (config: OffscreenWebGLConfig): string =>
 	JSON.stringify([config.vertexShader, config.vertexShaderURL, config.fragmentShader, config.fragmentShaderURL]);
-
-export const functionSources = (functions: Record<string, RunOnWorkerContextFn>): Record<string, string> =>
-	Object.fromEntries(Object.entries(functions).map(([key, fn]) => [key, fn.toString()]));
-
-export const runsEachFrame = (key: string): boolean => key.includes('each');
 
 export const validateRefreshRate = (value: number): Result<number, OffscreenWebGLError> =>
 	value > 0 && Number.isFinite(value)

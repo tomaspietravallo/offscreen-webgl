@@ -1,42 +1,14 @@
 import { createElement, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { OffscreenWebGL } from '../../packages/react/src';
 import { createUniformStream } from '../../packages/core/src/uniform-stream';
-import { getDefaultRuntime } from '../../packages/core/src/runtime';
-import { getOrThrow } from '../../packages/core/src/fx/result';
-import { unwrap } from './helpers';
-import type { RunOnWorkerContextFn } from '../../packages/core/src/renderer/renderer';
 
 const shader = `precision mediump float;
 uniform vec3 u_color;
 void main() { gl_FragColor = vec4(u_color, 1.0); }`;
 
-const tick: RunOnWorkerContextFn = (_manager, _frame, time) => {
-	const state = ((globalThis as any).pausingTest ??= { ticks: 0, time: 0 });
-	state.ticks++;
-	state.time = time;
-};
-
-const probe = getOrThrow(getDefaultRuntime().connect(document.createElement('canvas')));
-afterAll(() => unwrap(probe.destroy()));
-
-const ticks = () => unwrap(probe.runOnContext('ticks', () => ({ ...((globalThis as any).pausingTest ?? { ticks: 0, time: 0 }) })));
-const liveManagers = () => unwrap(probe.runOnContext('live', (manager) => manager.surface.renderers));
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-async function expectStopped() {
-	await vi.waitFor(async () => {
-		const before = (await ticks()).ticks;
-		await wait(150);
-		expect((await ticks()).ticks).toBe(before);
-	});
-}
-
-async function expectRunning() {
-	const before = (await ticks()).ticks;
-	await vi.waitFor(async () => expect((await ticks()).ticks).toBeGreaterThan(before + 2));
-}
 
 function pixel(canvas: HTMLCanvasElement): number[] {
 	const copy = document.createElement('canvas');
@@ -56,7 +28,7 @@ function mount(props: Record<string, unknown> = {}) {
 			createElement(
 				'div',
 				{ style: { width: 8, height: 8 } },
-				createElement(OffscreenWebGL, { fragmentShader: shader, u_color: color, f_each_tick: tick, ...props, ...extra })
+				createElement(OffscreenWebGL, { fragmentShader: shader, u_color: color, ...props, ...extra })
 			)
 		);
 	const ready = () =>
@@ -73,7 +45,7 @@ function mount(props: Record<string, unknown> = {}) {
 }
 
 describe('pausing hidden components', () => {
-	it('pauses offscreen components, keeps elapsed time, and repaints current uniforms on resume', async () => {
+	it('pauses offscreen components and repaints current uniforms on resume', async () => {
 		const scroller = document.createElement('div');
 		scroller.style.cssText = 'height: 40px; overflow: auto;';
 		document.body.appendChild(scroller);
@@ -85,7 +57,7 @@ describe('pausing hidden components', () => {
 				createElement(
 					'div',
 					{ style: { width: 8, height: 8 } },
-					createElement(OffscreenWebGL, { fragmentShader: shader, u_color: color, f_each_tick: tick })
+					createElement(OffscreenWebGL, { fragmentShader: shader, u_color: color })
 				)
 			);
 		try {
@@ -96,22 +68,14 @@ describe('pausing hidden components', () => {
 				expect(pixel(canvas)).toEqual([255, 0, 0, 255]);
 				return canvas;
 			});
-			await expectRunning();
-
 			scroller.scrollTop = 1000;
-			await expectStopped();
-			const pausedAt = performance.now();
-			const before = await ticks();
+			await wait(150);
 			render([0, 1, 0]);
-			await wait(400);
+			await wait(150);
 			expect(pixel(canvas)).toEqual([255, 0, 0, 255]);
-			expect((await ticks()).ticks).toBe(before.ticks);
 
 			scroller.scrollTop = 0;
 			await vi.waitFor(() => expect(pixel(canvas)).toEqual([0, 255, 0, 255]));
-			const pausedFor = performance.now() - pausedAt;
-			await expectRunning();
-			expect((await ticks()).time - before.time).toBeLessThan(pausedFor - 200);
 		} finally {
 			root.unmount();
 			scroller.remove();
@@ -155,8 +119,10 @@ describe('pausing hidden components', () => {
 		try {
 			container.style.cssText = 'position: fixed; top: 5000px;';
 			render([1, 0, 0]);
-			await ready();
-			await expectRunning();
+			const canvas = await ready();
+			await vi.waitFor(() => expect(pixel(canvas)).toEqual([255, 0, 0, 255]));
+			render([0, 1, 0]);
+			await vi.waitFor(() => expect(pixel(canvas)).toEqual([0, 255, 0, 255]));
 		} finally {
 			cleanup();
 		}
@@ -171,12 +137,14 @@ describe('pausing hidden components', () => {
 		};
 		try {
 			render([1, 0, 0]);
-			await ready();
-			await expectRunning();
+			const canvas = await ready();
+			await vi.waitFor(() => expect(pixel(canvas)).toEqual([255, 0, 0, 255]));
 			setHidden(true);
-			await expectStopped();
+			render([0, 1, 0]);
+			await wait(150);
+			expect(pixel(canvas)).toEqual([255, 0, 0, 255]);
 			setHidden(false);
-			await expectRunning();
+			await vi.waitFor(() => expect(pixel(canvas)).toEqual([0, 255, 0, 255]));
 		} finally {
 			delete (document as any).visibilityState;
 			cleanup();
@@ -191,12 +159,14 @@ describe('pausing hidden components', () => {
 				container.dispatchEvent(new ContentVisibilityAutoStateChangeEvent('contentvisibilityautostatechange', { skipped }));
 			try {
 				render([1, 0, 0]);
-				await ready();
-				await expectRunning();
+				const canvas = await ready();
+				await vi.waitFor(() => expect(pixel(canvas)).toEqual([255, 0, 0, 255]));
 				setSkipped(true);
-				await expectStopped();
+				render([0, 1, 0]);
+				await wait(150);
+				expect(pixel(canvas)).toEqual([255, 0, 0, 255]);
 				setSkipped(false);
-				await expectRunning();
+				await vi.waitFor(() => expect(pixel(canvas)).toEqual([0, 255, 0, 255]));
 			} finally {
 				cleanup();
 			}
@@ -206,12 +176,19 @@ describe('pausing hidden components', () => {
 
 describe('component lifecycle in the worker', () => {
 	it('creates one manager per component in StrictMode and releases them on unmount', async () => {
-		const initial = await liveManagers();
 		const container = document.createElement('div');
 		document.body.appendChild(container);
 		const root = createRoot(container);
 		const postMessage = vi.spyOn(Worker.prototype, 'postMessage');
-		const inits = () => postMessage.mock.calls.filter(([message]) => message.type === 'INIT').length;
+		const commands = () => postMessage.mock.calls.flatMap(([message]) => (message.type === 'BATCH' ? message.messages : [message]));
+		const initialized = () =>
+			commands()
+				.filter((command) => command.type === 'INIT')
+				.map((command) => command.proxyId);
+		const destroyed = () =>
+			commands()
+				.filter((command) => command.method === 'destroy')
+				.map((command) => command.proxyId);
 		try {
 			root.render(
 				createElement(
@@ -221,7 +198,7 @@ describe('component lifecycle in the worker', () => {
 						createElement(
 							'div',
 							{ key, style: { width: 8, height: 8 } },
-							createElement(OffscreenWebGL, { fragmentShader: shader, u_color: [1, 0, 0], f_each_tick: tick })
+							createElement(OffscreenWebGL, { fragmentShader: shader, u_color: [1, 0, 0] })
 						)
 					)
 				)
@@ -231,12 +208,12 @@ describe('component lifecycle in the worker', () => {
 				expect(canvases).toHaveLength(3);
 				for (const canvas of canvases) expect(pixel(canvas)).toEqual([255, 0, 0, 255]);
 			});
-			expect(inits()).toBe(3);
-			expect(await liveManagers()).toBe(initial + 3);
-			await expectRunning();
+			const ids = initialized();
+			expect(ids).toHaveLength(3);
+			expect(new Set(ids).size).toBe(3);
+			expect(destroyed()).toEqual([]);
 			root.unmount();
-			await vi.waitFor(async () => expect(await liveManagers()).toBe(initial));
-			await expectStopped();
+			await vi.waitFor(() => expect(destroyed().sort()).toEqual(ids.sort()));
 		} finally {
 			postMessage.mockRestore();
 			container.remove();

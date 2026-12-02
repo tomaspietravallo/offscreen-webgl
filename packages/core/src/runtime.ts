@@ -9,7 +9,7 @@ import { workerBackend } from './backends/worker';
 import type { EngineEvent, EngineInit } from './engine';
 import { OffscreenWebGLError } from './errors';
 import { createFrameScheduler, type FrameScheduler } from './frame-scheduler';
-import { isRemoteMethod, type RemoteMethod, type RunOnWorkerContextFn, type WebGLManager } from './renderer/renderer';
+import { isRemoteMethod, type RemoteMethod, type WebGLManager } from './renderer/renderer';
 import { err, isErr, ok, tryCatch, unit, type Result } from './fx/result';
 
 export type RuntimeMode = 'auto' | 'worker' | 'main-thread';
@@ -23,7 +23,6 @@ export type SessionMethods = {
 /** Promises never reject: failures resolve to `Err`. Calls made in the same task run in order. */
 export interface Session extends SessionMethods {
 	readonly id: string;
-	runOnContext<T>(key: string, fn: RunOnWorkerContextFn<T>, onEachFrame?: boolean): Promise<Result<Awaited<T>, OffscreenWebGLError>>;
 	/** Frame-loop errors and context loss/restoration. Errors nobody listens to are logged. */
 	subscribe(listener: (event: SessionEvent) => void): () => void;
 }
@@ -135,8 +134,6 @@ export function createRuntime({ mode = 'auto', createWorker }: RuntimeOptions = 
 
 		const base = {
 			id: proxyId,
-			runOnContext: (key: string, fn: RunOnWorkerContextFn, onEachFrame = false) =>
-				alive ? send((via) => via.run(proxyId, key, fn.toString(), onEachFrame)) : destroyed(),
 			subscribe: (listener: (event: SessionEvent) => void) => (listeners.add(listener), () => void listeners.delete(listener)),
 			destroy: () => {
 				if (!alive) return Promise.resolve(unit);

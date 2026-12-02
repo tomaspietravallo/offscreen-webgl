@@ -104,7 +104,7 @@ describe.each<Exclude<RuntimeMode, 'auto'>>(['worker', 'main-thread'])('visual (
 			await matchSnapshot(scene, `${mode}.react`, await painted(() => div.querySelector('canvas')));
 		});
 
-		it('matches readPixels on the renderer', async () => {
+		it('matches through a runtime session', async () => {
 			const canvas = Object.assign(document.createElement('canvas'), { width: WIDTH, height: HEIGHT });
 			const session = getOrThrow(runtime.connect(canvas));
 			cleanups.push(() => void session.destroy());
@@ -117,23 +117,12 @@ describe.each<Exclude<RuntimeMode, 'auto'>>(['worker', 'main-thread'])('visual (
 			]) {
 				getOrThrow(await step);
 			}
-			// Serialised and compiled on the context, so it cannot close over WIDTH and HEIGHT.
-			const read = getOrThrow(
-				await session.runOnContext('read', (manager) => {
-					manager.paintCanvas();
-					const gl = manager.getGLContext();
-					const { drawingBufferWidth: width, drawingBufferHeight: height } = gl;
-					const data = new Uint8Array(width * height * 4);
-					gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, data);
-					return { width, data };
-				})
-			);
-			// The renderer paints the bottom-left corner of the shared surface, bottom row first.
-			const image = new ImageData(WIDTH, HEIGHT);
-			for (let y = 0; y < HEIGHT; y++) {
-				const row = (HEIGHT - 1 - y) * read.width * 4;
-				image.data.set(read.data.subarray(row, row + WIDTH * 4), y * WIDTH * 4);
-			}
+			getOrThrow(await session.paintCanvas());
+			const image = await vi.waitFor(() => {
+				const image = pixelsOf(canvas, WIDTH, HEIGHT);
+				expect(image.data.every((value, index) => index % 4 !== 3 || value === 255)).toBe(true);
+				return image;
+			});
 			await matchSnapshot(scene, `${mode}.renderer`, image);
 		});
 	});

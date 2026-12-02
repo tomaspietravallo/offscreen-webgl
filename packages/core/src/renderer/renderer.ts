@@ -1,9 +1,6 @@
 /**
  * The renderer owns the GPU resources for one `<offscreen-webgl>` and draws them into a shared
- * surface. It is built from a closure instead of a class: the only state is the `state` record
- * below, every operation that can fail returns a `Result`, and nothing is static.
- *
- * The returned object is the `manager` handed to user `f_*` callbacks, so its methods are public API.
+ * surface. Operations that can fail return a `Result`.
  */
 import { defaultVertexShaderFor } from '../defaults';
 import { OffscreenWebGLError, shaderLabel, type ShaderDetails, type ShaderStage } from '../errors';
@@ -28,14 +25,10 @@ import {
 } from './webgl';
 
 export type { WebGLUniformName } from '../uniforms';
-export type RunOnWorkerContextFnName = `f_${string}`;
-export type RunOnWorkerContextFn<T = unknown> = (manager: WebGLManager, frame: number, timeElapsed: number) => T;
-
 type Outcome = Result<void, OffscreenWebGLError>;
 
-/** The renderer API available inside `f_*` callbacks and over the worker protocol. */
+/** Renderer operations exposed through the session protocol. */
 export interface WebGLManager {
-	/** The shared surface this renderer draws into. */
 	readonly surface: Surface;
 	/** `null` uses the default vertex shader matching each fragment shader's GLSL version. */
 	setVertexShader(source: string | null): Outcome;
@@ -57,11 +50,6 @@ export interface WebGLManager {
 	destroy(): Outcome;
 	/** Paint counters since the last call (which resets them), plus the current state. */
 	takeStats(): Result<RendererStats, OffscreenWebGLError>;
-	/** Throws if the renderer was destroyed. */
-	getGLContext(): GL;
-	/** The program of the final pass. Throws if no program is linked. */
-	getProgram(): WebGLProgram;
-	runOnContext(key: string, fn: RunOnWorkerContextFn, onEachFrame?: boolean): unknown;
 }
 
 /** Methods that may be invoked by name through the worker protocol. */
@@ -106,16 +94,13 @@ export interface RendererOptions {
 	height?: number;
 	/** Called after every successful paint with the painted size. */
 	onPaint?: (width: number, height: number) => void;
-	/** Receives asynchronous failures (frame callbacks, paints inside the frame loop). */
+	/** Receives asynchronous failures from uniform stream paints. */
 	onError?: (error: OffscreenWebGLError) => void;
 	scheduler?: FrameScheduler;
 	fetch?: (url: string) => Promise<Response>;
 }
 
 // ── Pure helpers ─────────────────────────────────────────────────────────────
-
-const isPromiseLike = (value: unknown): value is PromiseLike<unknown> =>
-	!!value && typeof (value as PromiseLike<unknown>).then === 'function';
 
 const isMultipass = (groups: readonly (readonly unknown[])[]) => groups.length > 1 || groups.some((group) => group.length > 1);
 
@@ -206,15 +191,6 @@ const emptyGpu = (): Gpu => ({
 	applied: new Map(),
 });
 
-interface Clock {
-	frame: number;
-	timeElapsed: number;
-	startTime: number | null;
-	pausedAt: number | null;
-	frameInterval: number | null;
-	task: FrameTask | null;
-}
-
 export function createRenderer(surface: Surface, options: RendererOptions = {}): WebGLManager {
 	const scheduler = options.scheduler ?? createFrameScheduler();
 	const fetcher = options.fetch ?? ((url: string) => fetch(url));
@@ -227,21 +203,21 @@ export function createRenderer(surface: Surface, options: RendererOptions = {}):
 	let quadRequested = false;
 	const uniforms = { values: {} as UniformRecord, versions: new Map<WebGLUniformName, number>(), version: 0 };
 	const stats = { paints: 0, paintMs: 0, maxPaintMs: 0 };
-	const clock: Clock = { frame: 0, timeElapsed: 0, startTime: null, pausedAt: null, frameInterval: null, task: null };
-	const frameCallbacks = new Map<string, RunOnWorkerContextFn>();
-	const reported = new Map<string, string>();
+	let paused = false;
+	let frameInterval: number | null = null;
+	let frameTask: FrameTask | null = null;
+	let reportedPaintError: string | null = null;
 	let readStream: (() => UniformRecord | null) | null = null;
-	let streamNeedsPaint = false;
 	const claim: SurfaceClaim = surface.claim({ width: size[0], height: size[1], active: false });
 
 	const isLost = () => destroyed || gl.isContextLost();
 	const usesPingPong = () => !!sources.fragment && isMultipass(sources.fragment.sources);
 	const syncClaim = () => claim.update({ width: size[0], height: size[1], active: !!gpu.compiled });
 
-	const reportOnce = (key: string, error: OffscreenWebGLError) => {
+	const reportPaintError = (error: OffscreenWebGLError) => {
 		const signature = `${error.message}:${error.cause instanceof Error ? error.cause.message : String(error.cause)}`;
-		if (reported.get(key) === signature) return;
-		reported.set(key, signature);
+		if (reportedPaintError === signature) return;
+		reportedPaintError = signature;
 		options.onError?.(error);
 	};
 
@@ -340,9 +316,9 @@ export function createRenderer(surface: Surface, options: RendererOptions = {}):
 
 	const consumeUniformStream = () => {
 		const values = readStream?.();
-		if (!values) return;
+		if (!values) return false;
 		updateUniforms(values);
-		streamNeedsPaint = true;
+		return true;
 	};
 
 	const lookup = <K, V>(map: Map<K, V>, key: K, create: () => V): V => {
@@ -401,9 +377,8 @@ export function createRenderer(surface: Surface, options: RendererOptions = {}):
 	};
 
 	const paintCanvas = (): Outcome => {
-		if (clock.pausedAt !== null) return unit;
+		if (paused) return unit;
 		consumeUniformStream();
-		streamNeedsPaint = false;
 		const compiled = gpu.compiled;
 		if (isLost() || !compiled) return unit;
 		const start = performance.now();
@@ -417,41 +392,24 @@ export function createRenderer(surface: Surface, options: RendererOptions = {}):
 		return unit;
 	};
 
-	// ── Frame loop ──
+	// ── Uniform stream sampling ──
 
-	const runFrameCallback = (key: string, fn: RunOnWorkerContextFn) => {
-		const report = (cause: unknown) => reportOnce(`callback:${key}`, new OffscreenWebGLError('callback', `${key} threw`, cause));
-		try {
-			const result = fn(manager, clock.frame, clock.timeElapsed);
-			if (isPromiseLike(result)) result.then(undefined, report);
-		} catch (cause) {
-			report(cause);
-		}
-	};
-
-	const onFrame = (now: number) => {
-		clock.startTime ??= now;
-		if (isLost()) return;
-		clock.frame++;
-		clock.timeElapsed = now - clock.startTime;
-		consumeUniformStream();
-		frameCallbacks.forEach((fn, key) => runFrameCallback(key, fn));
-		if (!streamNeedsPaint) return;
+	const onFrame = () => {
+		if (isLost() || !consumeUniformStream()) return;
 		try {
 			const result = paintCanvas();
-			if (isErr(result)) reportOnce('paint', result.error);
+			if (isErr(result)) reportPaintError(result.error);
 		} catch (cause) {
-			reportOnce('paint', OffscreenWebGLError.from(cause));
+			reportPaintError(OffscreenWebGLError.from(cause));
 		}
 	};
 
-	const startFrameTask = () => {
-		clock.task = scheduler.schedule(clock.frameInterval!, onFrame);
-	};
-
-	const stopFrameTask = () => {
-		clock.task?.cancel();
-		clock.task = null;
+	const syncFrameTask = () => {
+		if (!readStream || frameInterval === null || paused || destroyed) {
+			frameTask?.cancel();
+			frameTask = null;
+		} else if (frameTask) frameTask.interval = frameInterval;
+		else frameTask = scheduler.schedule(frameInterval, onFrame);
 	};
 
 	// ── Public API ──
@@ -493,7 +451,7 @@ export function createRenderer(surface: Surface, options: RendererOptions = {}):
 
 		setUniformStream(stream) {
 			readStream = stream ? createUniformStreamReader(stream) : null;
-			streamNeedsPaint = false;
+			syncFrameTask();
 			return unit;
 		},
 
@@ -512,23 +470,16 @@ export function createRenderer(surface: Surface, options: RendererOptions = {}):
 
 		setFrameRate(frameRate) {
 			if (!(frameRate > 0)) return invalidInput('Frame rate must be greater than 0');
-			clock.frameInterval = 1000 / frameRate;
-			if (clock.task) clock.task.interval = clock.frameInterval;
-			else if (clock.pausedAt === null && !destroyed) startFrameTask();
+			frameInterval = 1000 / frameRate;
+			syncFrameTask();
 			return unit;
 		},
 
-		setPaused(paused) {
-			if (paused === (clock.pausedAt !== null)) return unit;
-			if (paused) {
-				clock.pausedAt = performance.now();
-				stopFrameTask();
-				return unit;
-			}
-			if (clock.startTime !== null) clock.startTime += performance.now() - clock.pausedAt!;
-			clock.pausedAt = null;
-			if (clock.frameInterval !== null && !destroyed) startFrameTask();
-			return paintCanvas();
+		setPaused(next) {
+			if (next === paused) return unit;
+			paused = next;
+			syncFrameTask();
+			return paused ? unit : paintCanvas();
 		},
 
 		restoreContext() {
@@ -551,7 +502,7 @@ export function createRenderer(surface: Surface, options: RendererOptions = {}):
 				const result = setupPingPongBuffers();
 				if (isErr(result)) return result;
 			}
-			reported.clear();
+			reportedPaintError = null;
 			return paintCanvas();
 		},
 
@@ -564,11 +515,8 @@ export function createRenderer(surface: Surface, options: RendererOptions = {}):
 
 		destroy() {
 			if (destroyed) return unit;
-			stopFrameTask();
-			clock.frameInterval = null;
 			readStream = null;
-			streamNeedsPaint = false;
-			frameCallbacks.clear();
+			syncFrameTask();
 			const lost = gl.isContextLost();
 			destroyed = true;
 			claim.release();
@@ -585,28 +533,9 @@ export function createRenderer(surface: Surface, options: RendererOptions = {}):
 		},
 
 		takeStats() {
-			const taken = { ...stats, paused: clock.pausedAt !== null, width: size[0], height: size[1] };
+			const taken = { ...stats, paused, width: size[0], height: size[1] };
 			Object.assign(stats, { paints: 0, paintMs: 0, maxPaintMs: 0 });
 			return ok(taken);
-		},
-
-		getGLContext() {
-			if (destroyed) throw new OffscreenWebGLError('invalid-state', 'WebGL context not available');
-			return gl;
-		},
-
-		getProgram() {
-			const programs = gpu.compiled?.programs;
-			const program = programs?.[programs.length - 1]?.[programs[programs.length - 1].length - 1];
-			if (!program) throw new OffscreenWebGLError('invalid-state', 'WebGL program not available');
-			return program;
-		},
-
-		runOnContext(key, fn, onEachFrame = false) {
-			if (!onEachFrame) return fn(manager, clock.frame, clock.timeElapsed);
-			frameCallbacks.set(key, fn);
-			reported.delete(`callback:${key}`);
-			return undefined;
 		},
 	};
 

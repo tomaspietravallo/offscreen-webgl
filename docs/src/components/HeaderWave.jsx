@@ -1,4 +1,5 @@
 import { OffscreenWebGL } from '../../../packages/react/src';
+import { useAnimationTime } from './useAnimationTime';
 
 const shader = `
 precision highp float;
@@ -19,17 +20,11 @@ void main() {
 }`;
 
 export default function HeaderWave() {
+	const time = useAnimationTime(20);
 	return (
 		<div className="header-wave" aria-hidden="true">
 			<div className="header-wave-render">
-				<OffscreenWebGL
-					fragmentShader={shader}
-					refreshRate={20}
-					f_each_animate={(manager, frame, time) => {
-						manager.updateUniform('u_time', time / 5000);
-						manager.paintCanvas();
-					}}
-				/>
+				<OffscreenWebGL fragmentShader={shader} refreshRate={20} uniformStream={time} />
 			</div>
 		</div>
 	);

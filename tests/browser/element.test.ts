@@ -1,7 +1,13 @@
 import { createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createRuntime, defineOffscreenWebGL, OffscreenWebGLError, type OffscreenWebGLElement } from '../../packages/core/src';
+import {
+	createRuntime,
+	createUniformStream,
+	defineOffscreenWebGL,
+	OffscreenWebGLError,
+	type OffscreenWebGLElement,
+} from '../../packages/core/src';
 import { OffscreenWebGL } from '../../packages/react/src';
 
 const solid = `precision mediump float;
@@ -141,10 +147,17 @@ describe('stats overlay', () => {
 		defineOffscreenWebGL();
 		const element = mount('<offscreen-webgl stats></offscreen-webgl>');
 		if (mode) element.runtime = createRuntime({ mode });
-		element.fragmentShader = green;
+		element.fragmentShader = solid;
 		element.refreshRate = 60;
-		element.functions = { f_each_paint: (manager) => void manager.paintCanvas() };
+		const stream = createUniformStream({ u_color: [1, 0, 0] });
+		element.uniformStream = stream;
 		await ready(element);
+		let greenValue = 0;
+		const updates = setInterval(() => {
+			greenValue = (greenValue + 1) % 10;
+			stream.set('u_color', [0, greenValue / 9, 0]);
+		}, 20);
+		cleanups.push(() => clearInterval(updates));
 		const overlay = () => element.querySelector<HTMLElement>('[data-offscreen-webgl-stats]');
 		await vi.waitFor(() =>
 			expect(overlay()?.textContent).toMatch(

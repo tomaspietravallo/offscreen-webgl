@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { OffscreenWebGL } from '../../../packages/react/src';
+import { useAnimationTime } from './useAnimationTime';
 
 const shader = `
 precision highp float;
@@ -25,6 +26,7 @@ void main() {
 }`;
 
 export default function ShaderDemo() {
+	const time = useAnimationTime(30);
 	const [aberration, setAberration] = useState(0.05);
 	const [height, setHeight] = useState(0.55);
 	const [frequency, setFrequency] = useState(1.2);
@@ -36,10 +38,7 @@ export default function ShaderDemo() {
 					u_xScale={frequency}
 					u_yScale={height}
 					u_aberration={aberration}
-					f_each_animate={(manager, frame, time) => {
-						manager.updateUniform('u_time', time / 5000);
-						manager.paintCanvas();
-					}}
+					uniformStream={time}
 				/>
 			</div>
 			<div className="demo-controls">

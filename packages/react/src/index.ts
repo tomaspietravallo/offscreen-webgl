@@ -5,10 +5,8 @@ export {
 	createUniformStream,
 	OffscreenWebGLError,
 	type OffscreenWebGLErrorKind,
-	type RunOnWorkerContextFn,
 	type Runtime,
 	type RuntimeMode,
 	type UniformsOfSource,
 	type UniformStream,
-	type WebGLManager,
 } from '@offscreen-webgl/core';

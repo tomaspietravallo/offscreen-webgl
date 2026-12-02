@@ -10,10 +10,10 @@ describe('OffscreenWebGLError', () => {
 	});
 
 	it('survives structured cloning with its cause', () => {
-		const original = new OffscreenWebGLError('callback', 'f_each_x threw', new Error('bad'));
+		const original = new OffscreenWebGLError('fetch', 'Failed to fetch shader', new Error('bad'));
 		const rebuilt = OffscreenWebGLError.from(structuredClone(original.toJSON()));
 		expect(rebuilt).toBeInstanceOf(OffscreenWebGLError);
-		expect(rebuilt).toMatchObject({ kind: 'callback', message: 'f_each_x threw' });
+		expect(rebuilt).toMatchObject({ kind: 'fetch', message: 'Failed to fetch shader' });
 		expect((rebuilt.cause as Error).message).toBe('bad');
 	});
 

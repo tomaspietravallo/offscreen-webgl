@@ -92,15 +92,7 @@ describe.each<Exclude<RuntimeMode, 'auto'>>(['worker', 'main-thread'])('WebGL2 (
 			expect(pixel(modern.canvas)).toEqual([255, 0, 0, 255]);
 			expect(pixel(legacy.canvas)).toEqual([255, 0, 0, 255]);
 		});
-		const kind = (session: Session) =>
-			unwrap(
-				session.runOnContext('kind', (manager) => [
-					manager.surface.webgl2,
-					manager.getGLContext() instanceof WebGL2RenderingContext,
-				])
-			);
-		await expect(kind(modern.session)).resolves.toEqual([true, true]);
-		await expect(kind(legacy.session)).resolves.toEqual([false, false]);
+		await expect(unwrap(legacy.session.setFragmentShaders([red300]))).rejects.toMatchObject({ kind: 'compile' });
 	});
 
 	it('ping-pongs ES 3.00 passes, and mixes ES 1.00 and ES 3.00 passes with default vertex shaders', async () => {

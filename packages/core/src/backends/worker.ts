@@ -95,7 +95,7 @@ export function workerBackend(
 				if (failure) return resolve(err(failure));
 				pending.set(command.id, resolve);
 				// Shared memory can be dropped silently (`messageerror`), so it travels alone.
-				if (command.type === 'CALL_METHOD' && carriesSharedMemory(command.args)) return (flush(), post(command));
+				if (carriesSharedMemory(command.args)) return (flush(), post(command));
 				queue.push(command);
 				if (queue.length === 1) queueMicrotask(flush);
 			});
@@ -112,8 +112,6 @@ export function workerBackend(
 				}, OffscreenWebGLError.as('worker')),
 			call: (proxyId: string, method: string, args: unknown[]) =>
 				request({ type: 'CALL_METHOD', proxyId, id: `${++counter}`, method, args }),
-			run: (proxyId: string, key: string, fn: string, onEachFrame: boolean) =>
-				request({ type: 'EVAL_FN', proxyId, id: `${++counter}`, key, fn, onEachFrame }),
 			release: (canvasId: string) => post({ type: 'RELEASE', canvasId }),
 		};
 	}, OffscreenWebGLError.as('worker'));

@@ -6,7 +6,7 @@
  */
 import { OffscreenWebGLError } from './errors';
 import { createFrameScheduler } from './frame-scheduler';
-import { createRenderer, isRemoteMethod, type RunOnWorkerContextFn, type WebGLManager } from './renderer/renderer';
+import { createRenderer, isRemoteMethod, type WebGLManager } from './renderer/renderer';
 import { createSurface, type Surface, type SurfaceCanvas } from './renderer/surface';
 import { err, isErr, isResult, ok, type Result } from './fx/result';
 
@@ -27,7 +27,6 @@ type Outcome = Promise<Result<unknown, OffscreenWebGLError>>;
 export interface Engine {
 	init(init: EngineInit): void;
 	call(proxyId: string, method: string, args: readonly unknown[]): Outcome;
-	run(proxyId: string, key: string, source: string, onEachFrame: boolean): Outcome;
 	release(canvasId: string): void;
 }
 
@@ -42,11 +41,6 @@ function present(output: Output, source: SurfaceCanvas, width: number, height: n
 	// WebGL's origin is bottom-left, so the painted region sits at the bottom of the surface.
 	output.drawImage(source, 0, source.height - height, width, height, 0, 0, width, height);
 }
-
-// Both modes compile `f_*` callbacks from source, so a callback behaves the same in either.
-const compileCallback = (source: string): RunOnWorkerContextFn =>
-	// eslint-disable-next-line @typescript-eslint/no-implied-eval
-	new Function('manager', 'frame', 'timeElapsed', `return (${source})(manager, frame, timeElapsed);`) as RunOnWorkerContextFn;
 
 const defaultCanvas = (): SurfaceCanvas =>
 	typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(1, 1) : document.createElement('canvas');
@@ -166,16 +160,6 @@ export function createEngine({
 				owners.set(options.proxyId, options.canvasId);
 			}),
 		call: (proxyId, method, args) => enqueue(proxyId, () => invoke(proxyId, method, args)),
-		run: (proxyId, key, source, onEachFrame) =>
-			enqueue(proxyId, async () => {
-				const renderer = rendererFor(proxyId);
-				if (isErr(renderer)) return renderer;
-				try {
-					return ok(await renderer.value.runOnContext(key, compileCallback(source), onEachFrame));
-				} catch (cause) {
-					return err(new OffscreenWebGLError('callback', `${key} threw`, cause));
-				}
-			}),
 		release: (canvasId) => {
 			outputs.delete(canvasId);
 			owners.forEach((owner, proxyId) => {

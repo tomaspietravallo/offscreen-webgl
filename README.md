@@ -123,10 +123,6 @@ The worker is a separate file, `@offscreen-webgl/core/worker.js`, loaded with th
 
 A Content Security Policy can allow the same-origin worker with `worker-src 'self'`.
 
-## Errors
-
-Every failure is an `OffscreenWebGLError` with a `kind`: `compile`, `link`, `fetch`, `context-lost`, `worker`, `unsupported`, `invalid-input`, `invalid-state` or `cleanup`. Session methods return a tagged `Result` (`{ _tag: 'Ok', value }` or `{ _tag: 'Err', error }`) instead of throwing. The `Result` helpers are exported.
-
 ## Project links
 
 [Documentation](https://tomaspietravallo.github.io/offscreen-webgl/) · [Releases](https://github.com/tomaspietravallo/offscreen-webgl/releases) · [Contributing](./CONTRIBUTING.md) · [MIT License](./LICENSE)

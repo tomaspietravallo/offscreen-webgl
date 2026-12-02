@@ -1,0 +1,29 @@
+---
+import Docs from '../layouts/Docs.astro';
+import ShaderThumbnail from '../components/ShaderThumbnail.jsx';
+import { examples } from '../shaders/examples.js';
+import '../styles/shaders.css';
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+---
+
+<Docs page="Gallery">
+  <h1>Shader gallery</h1>
+  <p class="lead">Explore GLSL examples and open any of them in the playground.</p>
+  <ul class="shader-gallery">
+    {examples.map((example) => (
+      <li>
+        <a class="shader-card" href={`${base}/playground/?shader=${example.id}`}>
+          <div class="shader-thumbnail">
+            <ShaderThumbnail client:visible="react" source={example.source} />
+          </div>
+          <div class="shader-card-copy">
+            <h2>{example.title}</h2>
+            <p>{example.description}</p>
+            <span>Open in playground <span aria-hidden="true">↗</span></span>
+          </div>
+        </a>
+      </li>
+    ))}
+  </ul>
+</Docs>

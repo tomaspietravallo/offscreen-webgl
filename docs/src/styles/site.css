@@ -566,3 +566,31 @@ footer span:first-child {
 	color: #bcbcc3;
 	font-size: 14px;
 }
+
+.site-links {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: clamp(14px, 3vw, 32px);
+	font-size: 15px;
+	color: #c1c1c7;
+}
+.site-links a:hover,
+.site-links a[aria-current='page'] {
+	color: #f7f7f7;
+	text-decoration: underline;
+	text-underline-offset: 5px;
+}
+@media (max-width: 540px) {
+	.site-links {
+		font-size: 14px;
+	}
+	.site-links .github {
+		display: none;
+	}
+}
+@media (max-width: 360px) {
+	.brand-mark {
+		display: none;
+	}
+}

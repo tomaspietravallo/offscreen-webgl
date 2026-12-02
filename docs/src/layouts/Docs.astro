@@ -4,7 +4,9 @@ import '@fontsource-variable/geist-mono';
 import '../styles/site.css';
 import HeaderWave from '../components/HeaderWave.jsx';
 import { siGithub } from 'simple-icons';
-const base = import.meta.env.BASE_URL;
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const { page = 'Documentation' } = Astro.props;
+const isDocs = page === 'Documentation';
 ---
 <!doctype html>
 <html lang="en">
@@ -13,16 +15,20 @@ const base = import.meta.env.BASE_URL;
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E%E2%97%88%3C/text%3E%3C/svg%3E" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content="Documentation for framework-agnostic WebGL shader rendering with an offscreen worker." />
-    <title>offscreen-webgl — Documentation</title>
+    <title>offscreen-webgl — {page}</title>
   </head>
   <body>
     <header class="topbar">
       <HeaderWave client:only="react" />
-      <a class="brand" href={base}><span class="brand-mark">◈</span> offscreen-webgl <span class="beta">BETA</span></a>
+      <a class="brand" href={`${base}/`}><span class="brand-mark">◈</span> offscreen-webgl <span class="beta">BETA</span></a>
+      <nav class="site-links" aria-label="Site navigation">
+        <a href={`${base}/playground/`} aria-current={page === 'Playground' ? 'page' : undefined}>Playground</a>
+        <a href={`${base}/gallery/`} aria-current={page === 'Gallery' ? 'page' : undefined}>Gallery</a>
       <a class="github" href="https://github.com/tomaspietravallo/offscreen-webgl">GitHub <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d={siGithub.path} /></svg></a>
+      </nav>
     </header>
-    <div class="shell">
-      <aside class="sidebar" aria-label="Documentation navigation">
+    <div class:list={[isDocs ? "shell" : "shader-shell"]}>
+      {isDocs && <aside class="sidebar" aria-label="Documentation navigation">
         <div class="side-label">DOCUMENTATION</div>
         <nav>
           <a href="#getting-started">Getting started</a>
@@ -37,7 +43,7 @@ const base = import.meta.env.BASE_URL;
           <a href="#limitations">Limitations</a>
           <a href="#versions">Versions and releases</a>
         </nav>
-      </aside>
+      </aside>}
       <main><slot /></main>
     </div>
     <script>

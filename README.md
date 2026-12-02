@@ -9,7 +9,7 @@ Framework-agnostic WebGL fragment shader rendering with an OffscreenCanvas and a
 **[Read the documentation →](https://tomaspietravallo.github.io/offscreen-webgl/)** for the API, live examples, browser requirements, and usage guides.
 
 > [!WARNING]
-> This project is alpha software. The API may change before a stable release.
+> This project is in beta. The API may change before a stable release.
 
 ## Features
 
@@ -115,17 +115,9 @@ const runtime = createRuntime({ mode: 'main-thread' }); // 'auto' | 'worker' | '
 element.runtime = runtime; // or <OffscreenWebGL runtime={runtime} />
 ```
 
-The worker is a separate file, `@offscreen-webgl/core/worker.js`, loaded with the standard `new Worker(new URL('./worker.js', import.meta.url))` pattern:
-
-- Vite, webpack 5 and Parcel bundle it automatically. With Vite, also exclude the core from dependency pre-bundling, or the dev server cannot find the worker: `optimizeDeps: { exclude: ['@offscreen-webgl/core'] }`.
-- With esbuild or other tools that do not follow the pattern, serve `@offscreen-webgl/core/worker.js` next to your bundle, or pass its URL: `createRuntime({ createWorker: () => new Worker(url, { type: 'module' }) })`.
-- If the worker script cannot load, `auto` mode renders on the main thread instead, before it takes over any canvas.
+If the worker cannot start, `auto` mode falls back to rendering on the main thread.
 
 A Content Security Policy can allow the same-origin worker with `worker-src 'self'`.
-
-## Errors
-
-Every failure is an `OffscreenWebGLError` with a `kind`: `compile`, `link`, `fetch`, `context-lost`, `worker`, `unsupported`, `invalid-input`, `invalid-state` or `cleanup`. Session methods return a tagged `Result` (`{ _tag: 'Ok', value }` or `{ _tag: 'Err', error }`) instead of throwing. The `Result` helpers are exported.
 
 ## Project links
 

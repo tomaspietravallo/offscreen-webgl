@@ -25,6 +25,7 @@
 		"test:browser": "vitest run --project browser && npm run test:browser:isolated",
 		"test:browser:isolated": "CROSS_ORIGIN_ISOLATED=true vitest run --project browser",
 		"test:browser:headed": "HEADED=true vitest --project browser",
+		"test:visual": "vitest run --project visual",
 		"test:package": "npm run build && node tests/package/run.mjs",
 		"prepare": "husky"
 	},

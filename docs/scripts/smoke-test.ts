@@ -1,7 +1,7 @@
 import { readFile, access } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
-import { animation, errors, multipass, quickStart, streaming, uniforms } from '../src/examples/code-examples.mjs';
+import { animation, errors, multipass, quickStart, streaming, uniforms } from '../src/examples/code-examples.ts';
 
 const html = await readFile('dist/index.html', 'utf8');
 assert.match(html, /<html[\s>]/i, 'Homepage must contain HTML');

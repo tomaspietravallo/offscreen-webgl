@@ -48,11 +48,12 @@
         headers: { Accept: 'application/vnd.npm.install-v1+json' },
       });
       if (!response.ok) throw new Error('npm registry request failed');
-      const metadata = await response.json();
-      if (typeof metadata['dist-tags']?.latest !== 'string' || !metadata['dist-tags'].latest) {
+      const metadata: unknown = await response.json();
+      const tags = typeof metadata === 'object' && metadata !== null && 'dist-tags' in metadata ? metadata['dist-tags'] : null;
+      if (typeof tags !== 'object' || tags === null || !('latest' in tags) || typeof tags.latest !== 'string' || !tags.latest) {
         throw new Error('npm latest tag is missing');
       }
-      version = metadata['dist-tags'].latest;
+      version = tags.latest;
       versionStatus.textContent = `v${version}`;
     } catch {
       versionStatus.textContent = 'Version unavailable';
@@ -71,8 +72,10 @@
         return;
       }
       if (!response.ok) throw new Error('GitHub release request failed');
-      const release = await response.json();
-      if (release.tag_name !== tag) throw new Error('GitHub release tag mismatch');
+      const release: unknown = await response.json();
+      if (typeof release !== 'object' || release === null || !('tag_name' in release) || release.tag_name !== tag) {
+        throw new Error('GitHub release tag mismatch');
+      }
       releaseLink.href = `https://github.com/tomaspietravallo/offscreen-webgl/releases/tag/${encodeURIComponent(tag)}`;
       releaseLink.hidden = false;
       releaseStatus.textContent = '';

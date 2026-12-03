@@ -84,7 +84,7 @@ npm test
 
 ## Publishing
 
-Two packages are published from `packages/`: `@offscreen-webgl/core` and `@offscreen-webgl/react` (previously `react-offscreen-webgl`). semantic-release publishes both with the same version, core first, and pins the React package's dependency on the core to that exact version (`scripts/release-pin-core.mjs`). Publishing uses [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) and does not require an npm token in GitHub Actions. Releases include a provenance attestation.
+Two packages are published from `packages/`: `@offscreen-webgl/core` and `@offscreen-webgl/react` (previously `react-offscreen-webgl`). semantic-release publishes both with the same version, core first, and pins the React package's dependency on the core to that exact version (`scripts/release-pin-core.ts`). Publishing uses [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) and does not require an npm token in GitHub Actions. Releases include a provenance attestation.
 
 Pushes to `main` run the tests and semantic-release. `fix` and `hotfix` bump the patch version, `feat` bumps the minor version, and conventional breaking changes (such as `feat!:` or a `BREAKING CHANGE` footer) bump the major version. `ci`, `docs`, and `chore` commits are excluded. Include `[skip release]` in a work-in-progress commit message to prevent it from triggering a release. The highest eligible bump wins, and eligible commit summaries become the GitHub release notes.
 

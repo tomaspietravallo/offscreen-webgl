@@ -1,4 +1,4 @@
-const fragment = (body) => `precision highp float;
+const fragment = (body: string) => `precision highp float;
 uniform vec2 u_resolution;
 uniform float u_time;
 
@@ -9,7 +9,14 @@ ${body}
 }
 `;
 
-export const examples = [
+export interface ShaderExample {
+	id: string;
+	title: string;
+	description: string;
+	source: string;
+}
+
+export const examples: readonly [ShaderExample, ...ShaderExample[]] = [
 	{
 		id: 'spectrum',
 		title: 'Spectrum Wave',

@@ -8,7 +8,7 @@ const browserRows = [
 	['Firefox', 'firefox'],
 	['Edge', 'edge'],
 	['Chrome', 'chrome'],
-];
+] as const;
 
 export const query = browserslist.loadConfig({ path: fileURLToPath(new URL('../../', import.meta.url)) });
 if (!query) throw new Error('Missing docs Browserslist configuration');
@@ -17,7 +17,7 @@ export const features = [
 	['WebGL', 'https://caniuse.com/webgl'],
 	['Web Workers', 'https://caniuse.com/webworkers'],
 	['ResizeObserver', 'https://caniuse.com/resizeobserver'],
-];
+] as const;
 
 export function buildCompatibility(versions = browserslist(query)) {
 	return browserRows.map(([name, id]) => {

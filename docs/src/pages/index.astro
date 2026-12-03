@@ -5,14 +5,19 @@ import DocsHeading from '../components/DocsHeading.astro';
 import DocsTable from '../components/DocsTable.astro';
 import { Content, frontmatter, getHeadings } from '../content/reference.mdx';
 
+const { title, description }: { title?: unknown; description?: unknown } = frontmatter;
+if (typeof title !== 'string' || typeof description !== 'string') {
+  throw new Error('The reference MDX requires a title and description.');
+}
+
 const navigation = [
   { slug: 'getting-started', text: 'Getting started' },
-  ...(await getHeadings()).filter(({ depth }) => depth === 2),
+  ...getHeadings().filter(({ depth }) => depth === 2),
 ];
 ---
 
 <Docs {navigation}>
-  <DocsHero title={frontmatter.title} description={frontmatter.description} />
+  <DocsHero {title} {description} />
   <article class="docs-reference">
     <Content components={{ h2: DocsHeading, table: DocsTable }} />
   </article>

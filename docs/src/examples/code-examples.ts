@@ -3,9 +3,27 @@ import reactPackage from '../../../packages/react/package.json' with { type: 'js
 
 const elementImport = "import { defineOffscreenWebGL } from '@offscreen-webgl/core';";
 const size = 'width: 400px; height: 400px;';
-const indent = (code, prefix) => code.replace(/^(?=\S|[ \t]+\S)/gm, prefix);
+const indent = (code: string, prefix: string) => code.replace(/^(?=\S|[ \t]+\S)/gm, prefix);
 
-function frameworkExamples({ react, source, setup, imports = elementImport }) {
+export interface CodeExample {
+	label: string;
+	lang: 'tsx' | 'vue' | 'svelte' | 'jsx' | 'html';
+	code: string;
+}
+
+export interface InstallExample {
+	label: string;
+	command: string;
+}
+
+interface FrameworkExampleSources {
+	react: string;
+	source: string;
+	setup: string;
+	imports?: string;
+}
+
+function frameworkExamples({ react, source, setup, imports = elementImport }: FrameworkExampleSources): CodeExample[] {
 	const mounted = `defineOffscreenWebGL();\n${setup}`;
 	const declarations = `\n\n${source}`;
 

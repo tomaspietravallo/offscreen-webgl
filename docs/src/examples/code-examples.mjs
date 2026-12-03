@@ -15,10 +15,10 @@ function frameworkExamples({ react, source, setup, imports = elementImport }) {
 			label: 'Vue',
 			lang: 'vue',
 			code: `<script setup>
-import { onMounted, ref } from 'vue';
+import { onMounted, useTemplateRef } from 'vue';
 ${imports}${declarations}
 
-const shaderView = ref(null);
+const shaderView = useTemplateRef('shaderView');
 
 onMounted(() => {
   const view = shaderView.value;
@@ -39,7 +39,7 @@ ${indent(mounted, '  ')}
   import { onMount } from 'svelte';
 ${indent(imports + declarations, '  ')}
 
-  let view;
+  let view = $state();
 
   onMount(() => {
 ${indent(mounted, '    ')}
@@ -53,12 +53,12 @@ ${indent(mounted, '    ')}
 		{
 			label: 'Solid',
 			lang: 'jsx',
-			code: `import { onMount } from 'solid-js';
+			code: `import { onSettled } from 'solid-js';
 ${imports}${declarations}
 
 export default function App() {
   let view;
-  onMount(() => {
+  onSettled(() => {
 ${indent(mounted, '    ')}
   });
 

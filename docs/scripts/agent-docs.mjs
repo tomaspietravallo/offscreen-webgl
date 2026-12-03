@@ -46,7 +46,7 @@ export async function writeAgentDocs(output, docsUrl) {
 ## Documentation
 
 - [offscreen-webgl documentation](${markdownUrl.href}): Installation, quick start, API reference, uniforms, multi-pass rendering, and browser compatibility.
-- [Setup notes](${setupMarkdownUrl.href}): Vue template configuration, plain HTML hosting, and shader URLs.
+- [Setup notes](${setupMarkdownUrl.href}): Vue and Solid setup, plain HTML hosting, and shader URLs.
 `;
 
 	await Promise.all([

@@ -7,7 +7,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const CORE = '@offscreen-webgl/core';
-const ADAPTERS = ['react', 'vue', 'svelte', 'solid'];
+const ADAPTERS = ['react', 'vue', 'svelte', 'solid', 'angular'];
 
 interface PrepareContext {
 	cwd: string;

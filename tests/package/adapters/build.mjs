@@ -12,7 +12,7 @@ const frameworks = {
 };
 
 const name = process.argv[2];
-await buildApp(frameworks[name]);
+await (name === 'angular' ? checkAngular() : buildApp(frameworks[name]));
 
 async function buildApp({ ext, plugin, noExternal }) {
 	const options = { configFile: false, plugins: [await plugin()], logLevel: 'error' };
@@ -44,4 +44,12 @@ async function buildApp({ ext, plugin, noExternal }) {
 		.replace('<div id="root"></div>', `<div id="root">${markup}</div>`)
 		.replace('<!-- adapter-entry -->', '<script type="module" src="/app.js"></script>');
 	await writeFile(resolve(outDir, 'index.html'), html);
+}
+
+/** Angular is checked with the CLI build. Here the partial package must also import in Node. */
+async function checkAngular() {
+	// The Angular linker normally processes the partial package at build time.
+	// Load the compiler facade for a direct Node import of the same entry.
+	await import('@angular/compiler');
+	assert.equal(typeof (await import('@offscreen-webgl/angular')).OffscreenWebGL, 'function');
 }

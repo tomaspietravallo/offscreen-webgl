@@ -29,6 +29,13 @@ const checks = {
 			/ERROR "types\/svelte\.svelte" (\d+):/g
 		),
 	solid: () => clean('solid', run('typescript/bin/tsc', '-p', 'tsconfig.solid.json')),
+	angular: () =>
+		marked(
+			'angular',
+			'types/angular.ts',
+			run('@angular/compiler-cli/bundles/src/bin/ngc.js', '-p', 'tsconfig.angular-types.json'),
+			/types\/angular\.ts:(\d+):\d+ - error/g
+		),
 };
 
 checks[process.argv[2]]();

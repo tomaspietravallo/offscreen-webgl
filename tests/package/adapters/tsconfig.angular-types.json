@@ -1,0 +1,5 @@
+{
+	"extends": "./tsconfig.angular.json",
+	"compilerOptions": { "noEmit": true },
+	"files": ["types/angular.ts"]
+}

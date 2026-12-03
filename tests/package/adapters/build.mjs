@@ -7,18 +7,20 @@ import { build } from 'vite';
 // Each framework renders `src/<name>-server.*` on the server, then hydrates the markup in the browser.
 const frameworks = {
 	vue: { ext: 'ts', plugin: async () => (await import('@vitejs/plugin-vue')).default() },
+	svelte: { ext: 'ts', plugin: async () => (await import('@sveltejs/vite-plugin-svelte')).svelte(), noExternal: true },
 };
 
 const name = process.argv[2];
 await buildApp(frameworks[name]);
 
-async function buildApp({ ext, plugin }) {
+async function buildApp({ ext, plugin, noExternal }) {
 	const options = { configFile: false, plugins: [await plugin()], logLevel: 'error' };
 	const ssrDir = 'node_modules/.adapter-ssr';
 	const outDir = 'node_modules/.adapter-output';
 
 	await build({
 		...options,
+		ssr: { noExternal: noExternal ? [`@offscreen-webgl/${name}`] : [] },
 		build: { ssr: `src/${name}-server.${ext}`, outDir: ssrDir, emptyOutDir: true },
 	});
 	const { markup, head = '' } = await import(pathToFileURL(resolve(ssrDir, `${name}-server.js`)).href);

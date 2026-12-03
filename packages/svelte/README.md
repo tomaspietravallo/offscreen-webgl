@@ -1,0 +1,27 @@
+# @offscreen-webgl/svelte
+
+Native Svelte 5 component for rendering shaders with `@offscreen-webgl/core`.
+
+```svelte
+<script>
+import { OffscreenWebGL } from '@offscreen-webgl/svelte';
+
+const shader = `precision highp float;
+uniform vec2 u_resolution;
+
+void main() {
+  vec2 uv = gl_FragCoord.xy / u_resolution;
+  gl_FragColor = vec4(uv.x, uv.y, 1.0, 1.0);
+}`;
+</script>
+
+<div style="height: 20rem">
+  <OffscreenWebGL fragmentShader={shader} />
+</div>
+```
+
+The component fills its parent. Give the parent a height. Pass GLSL through `vertexShader` or `fragmentShader`, or load it with `vertexShaderURL` or `fragmentShaderURL`. Both fragment inputs accept nested arrays for multipass rendering. Use the `uniforms` prop for a map such as `{ u_gain: 0.5 }`, typed from the shader when its source is a literal, and `uniformStream` for high-frequency values created with `createUniformStream`.
+
+`ready` fires when rendering starts or the WebGL context is restored. The error handler receives an `OffscreenWebGLError`. Server rendering produces a placeholder and the browser starts rendering when the component mounts.
+
+For Vite development, add `@offscreen-webgl/core` to `optimizeDeps.exclude` so Vite resolves the bundled worker next to the core entry.

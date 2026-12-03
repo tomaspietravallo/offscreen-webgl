@@ -1,4 +1,3 @@
-// @ts-check
 import js from '@eslint/js';
 import prettier from 'eslint-config-prettier/flat';
 import reactHooks from 'eslint-plugin-react-hooks';

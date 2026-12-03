@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { OffscreenWebGL } from '../../../packages/react/src';
 
-export default function ShaderThumbnail({ source }) {
+export default function ShaderThumbnail({ source }: { source: string }) {
 	const [failed, setFailed] = useState(false);
 
 	return failed ? (

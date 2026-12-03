@@ -44,8 +44,9 @@ jobs:
               run: |
                   npm install --no-package-lock
                   npm run compat:check
+                  npm run typecheck
                   npm run build
-                  node scripts/smoke-test.mjs
+                  node scripts/smoke-test.ts
             - uses: actions/upload-pages-artifact@v3
               if: github.event_name != 'pull_request'
               with:

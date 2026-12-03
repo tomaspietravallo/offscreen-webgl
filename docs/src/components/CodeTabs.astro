@@ -1,6 +1,14 @@
 ---
 import { Code } from 'astro:components';
 import InstallCommand from './InstallCommand.astro';
+import type { CodeExample, InstallExample } from '../examples/code-examples.ts';
+
+interface Props {
+  id: string;
+  label: string;
+  examples: readonly (CodeExample | InstallExample)[];
+  heading?: string;
+}
 
 const { id, label, examples, heading } = Astro.props;
 ---
@@ -21,10 +29,12 @@ const { id, label, examples, heading } = Astro.props;
       ))}
     </div>
   </div>
-  {examples.map(({ label, lang, code, command }, index) => (
+  {examples.map((example, index) => (
     <div class="code-tab-panel" id={`${id}-panel-${index}`} data-code-panel>
-      <p class="code-tab-caption"><strong>{label}</strong></p>
-      {command ? <InstallCommand label={heading} {command} /> : <Code {code} {lang} theme="github-dark" />}
+      <p class="code-tab-caption"><strong>{example.label}</strong></p>
+      {'command' in example
+        ? <InstallCommand label={heading ?? label} command={example.command} />
+        : <Code code={example.code} lang={example.lang} theme="github-dark" />}
     </div>
   ))}
 </code-tabs>
@@ -37,6 +47,7 @@ const { id, label, examples, heading } = Astro.props;
 
       const tabs = Array.from(tablist.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
       const panels = Array.from(this.querySelectorAll<HTMLElement>('[data-code-panel]'));
+      if (tabs.length === 0 || tabs.length !== panels.length) return;
       const activate = (selected: number, focus = false) => {
         tabs.forEach((tab, index) => {
           const active = index === selected;
@@ -54,13 +65,23 @@ const { id, label, examples, heading } = Astro.props;
         tab.addEventListener('click', () => activate(index));
         tab.addEventListener('keydown', (event) => {
           const last = tabs.length - 1;
-          const next = {
-            ArrowLeft: index === 0 ? last : index - 1,
-            ArrowRight: index === last ? 0 : index + 1,
-            Home: 0,
-            End: last,
-          }[event.key];
-          if (next === undefined) return;
+          let next: number;
+          switch (event.key) {
+            case 'ArrowLeft':
+              next = index === 0 ? last : index - 1;
+              break;
+            case 'ArrowRight':
+              next = index === last ? 0 : index + 1;
+              break;
+            case 'Home':
+              next = 0;
+              break;
+            case 'End':
+              next = last;
+              break;
+            default:
+              return;
+          }
           event.preventDefault();
           activate(next, true);
         });

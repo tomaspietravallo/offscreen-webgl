@@ -2,6 +2,11 @@
 import { Code } from 'astro:components';
 import { Check, Clipboard } from 'lucide-react';
 
+interface Props {
+  label: string;
+  command: string;
+}
+
 const { label, command } = Astro.props;
 ---
 

@@ -6,7 +6,7 @@ import remarkGfm from 'remark-gfm';
 import remarkStringify from 'remark-stringify';
 import { unified } from 'unified';
 
-async function writeMarkdown(output, htmlPath, markdownPath, pageUrl) {
+async function writeMarkdown(output: URL, htmlPath: string, markdownPath: string, pageUrl: URL) {
 	const html = await readFile(new URL(htmlPath, output), 'utf8');
 	const $ = load(html);
 	const main = $('main');
@@ -15,7 +15,8 @@ async function writeMarkdown(output, htmlPath, markdownPath, pageUrl) {
 	main.find('script, style, astro-island, [data-agent-docs-exclude]').remove();
 	main.find('a[href]').each((_, anchor) => {
 		const link = $(anchor);
-		link.attr('href', new URL(link.attr('href'), pageUrl).href);
+		const href = link.attr('href');
+		if (href !== undefined) link.attr('href', new URL(href, pageUrl).href);
 	});
 	main.find('pre[data-language]').each((_, pre) => {
 		$(pre)
@@ -28,12 +29,12 @@ async function writeMarkdown(output, htmlPath, markdownPath, pageUrl) {
 		.use(rehypeRemark)
 		.use(remarkGfm)
 		.use(remarkStringify, { bullet: '-' })
-		.process(main.html());
+		.process(main.html() ?? '');
 	// Static hosts can serve text/markdown without a charset. A BOM tells browsers to use UTF-8.
 	await writeFile(new URL(markdownPath, output), `\uFEFF${markdown}`);
 }
 
-export async function writeAgentDocs(output, docsUrl) {
+export async function writeAgentDocs(output: URL, docsUrl: URL) {
 	const markdownUrl = new URL('index.md', docsUrl);
 	const setupUrl = new URL('setup-notes/', docsUrl);
 	const setupMarkdownUrl = new URL('setup-notes.md', docsUrl);

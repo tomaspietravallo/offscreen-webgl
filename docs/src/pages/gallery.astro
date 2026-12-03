@@ -1,7 +1,7 @@
 ---
 import Docs from '../layouts/Docs.astro';
-import ShaderThumbnail from '../components/ShaderThumbnail.jsx';
-import { examples } from '../shaders/examples.js';
+import ShaderThumbnail from '../components/ShaderThumbnail.tsx';
+import { examples } from '../shaders/examples.ts';
 import '../styles/shaders.css';
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
@@ -15,7 +15,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
       <li>
         <a class="shader-card" href={`${base}/playground/?shader=${example.id}`}>
           <div class="shader-thumbnail">
-            <ShaderThumbnail client:visible="react" source={example.source} />
+            <ShaderThumbnail client:visible source={example.source} />
           </div>
           <div class="shader-card-copy">
             <h2>{example.title}</h2>

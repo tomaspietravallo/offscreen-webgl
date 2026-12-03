@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'astro/config';
 import react from '@astrojs/react';
 import mdx from '@astrojs/mdx';
-import { writeAgentDocs } from './scripts/agent-docs.mjs';
+import { writeAgentDocs } from './scripts/agent-docs.ts';
 
 const site = 'https://tomaspietravallo.github.io';
 const base = '/offscreen-webgl';

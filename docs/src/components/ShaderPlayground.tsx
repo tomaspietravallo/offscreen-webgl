@@ -4,8 +4,9 @@ import { tags } from '@lezer/highlight';
 import { draculaInit } from '@uiw/codemirror-theme-dracula';
 import CodeMirror from '@uiw/react-codemirror';
 import { useEffect, useState } from 'react';
+import type { OffscreenWebGLError } from '@offscreen-webgl/core';
 import { OffscreenWebGL } from '../../../packages/react/src';
-import { examples } from '../shaders/examples.js';
+import { examples, type ShaderExample } from '../shaders/examples.ts';
 
 const editorTheme = draculaInit({
 	settings: { background: '#09090a', gutterBackground: '#09090a', gutterForeground: '#a0a0a8' },
@@ -27,7 +28,7 @@ export default function ShaderPlayground() {
 	});
 	const [source, setSource] = useState(example.source);
 	const [compiledSource, setCompiledSource] = useState(source);
-	const [compileError, setCompileError] = useState(null);
+	const [compileError, setCompileError] = useState<OffscreenWebGLError | null>(null);
 
 	useEffect(() => {
 		if (source === compiledSource) return;
@@ -41,7 +42,7 @@ export default function ShaderPlayground() {
 	const pending = source !== compiledSource;
 	const error = pending ? null : compileError;
 
-	function loadExample(preset) {
+	function loadExample(preset: ShaderExample) {
 		setExample(preset);
 		setSource(preset.source);
 	}
@@ -53,7 +54,10 @@ export default function ShaderPlayground() {
 				<select
 					id="shader-preset"
 					value={example.id}
-					onChange={(event) => loadExample(examples.find((preset) => preset.id === event.target.value))}
+					onChange={(event) => {
+						const preset = examples.find(({ id }) => id === event.target.value);
+						if (preset) loadExample(preset);
+					}}
 				>
 					{examples.map((preset) => (
 						<option key={preset.id} value={preset.id}>

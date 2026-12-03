@@ -21,7 +21,6 @@
 
 # Package build output
 /packages/*/dist
-/packages/*/LICENSE
 
 # Vitest browser-mode failure screenshots
 **/__screenshots__/

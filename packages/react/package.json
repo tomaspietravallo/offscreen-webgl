@@ -28,7 +28,7 @@
 		"dist"
 	],
 	"scripts": {
-		"build": "vite build && node ../../scripts/copy-license.mjs",
+		"build": "vite build",
 		"typecheck": "tsc -p .",
 		"lint": "eslint ."
 	},

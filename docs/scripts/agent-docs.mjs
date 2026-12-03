@@ -12,9 +12,7 @@ async function writeMarkdown(output, htmlPath, markdownPath, pageUrl) {
 	const main = $('main');
 	if (main.length !== 1) throw new Error('Expected one documentation main element');
 
-	main.find(
-		'script, style, astro-island, .hero-actions, .demo-caption, .section-number, .eyebrow, .feature-grid > div > span, .release-versions, .code-tab-list, [data-agent-docs-exclude]'
-	).remove();
+	main.find('script, style, astro-island, [data-agent-docs-exclude]').remove();
 	main.find('a[href]').each((_, anchor) => {
 		const link = $(anchor);
 		link.attr('href', new URL(link.attr('href'), pageUrl).href);

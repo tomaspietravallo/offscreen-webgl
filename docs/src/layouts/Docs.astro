@@ -5,8 +5,7 @@ import '../styles/site.css';
 import HeaderWave from '../components/HeaderWave.jsx';
 import { siGithub } from 'simple-icons';
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
-const { page = 'Documentation', markdown = page === 'Documentation' ? 'index.md' : undefined } = Astro.props;
-const isDocs = page === 'Documentation';
+const { page = 'Documentation', navigation, markdown = page === 'Documentation' ? 'index.md' : undefined } = Astro.props;
 ---
 <!doctype html>
 <html lang="en">
@@ -28,21 +27,11 @@ const isDocs = page === 'Documentation';
       <a class="github" href="https://github.com/tomaspietravallo/offscreen-webgl">GitHub <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d={siGithub.path} /></svg></a>
       </nav>
     </header>
-    <div class:list={[isDocs ? "shell" : "shader-shell"]}>
-      {isDocs && <aside class="sidebar" aria-label="Documentation navigation">
+    <div class:list={[navigation ? "shell" : "shader-shell"]}>
+      {navigation && <aside class="sidebar" aria-label="Documentation navigation">
         <div class="side-label">DOCUMENTATION</div>
         <nav>
-          <a href="#getting-started">Getting started</a>
-          <a href="#overview">Overview</a>
-          <a href="#installation">Installation</a>
-          <a href="#quick-start">Quick start</a>
-          <a href="#props">Props reference</a>
-          <a href="#uniforms">Uniforms</a>
-          <a href="#animation">Animating uniforms</a>
-          <a href="#multipass">Multi-pass rendering</a>
-          <a href="#errors">Errors</a>
-          <a href="#limitations">Limitations</a>
-          <a href="#versions">Versions and releases</a>
+          {navigation.map(({ slug, text }) => <a href={`#${slug}`}>{text}</a>)}
         </nav>
       </aside>}
       <main><slot /></main>

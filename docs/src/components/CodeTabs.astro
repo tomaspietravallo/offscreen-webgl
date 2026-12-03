@@ -8,7 +8,7 @@ const { id, label, examples, heading } = Astro.props;
 <code-tabs class:list={['code-tabs', { 'install-tabs': heading }]}>
   <div class="code-tab-header">
     {heading && <p class="code-tab-heading"><strong>{heading}</strong></p>}
-    <div class="code-tab-list" role="tablist" aria-label={label} hidden>
+    <div class="code-tab-list" role="tablist" aria-label={label} data-agent-docs-exclude hidden>
       {examples.map(({ label }, index) => (
         <button
           type="button"

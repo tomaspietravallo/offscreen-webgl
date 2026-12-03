@@ -1,46 +1,15 @@
 ---
 import Docs from '../layouts/Docs.astro';
+import { Content } from '../content/setup-notes.mdx';
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 ---
 
 <Docs page="Setup notes" markdown="setup-notes.md">
   <a class="back-link" data-agent-docs-exclude href={`${base}/#installation`}>← Back to installation</a>
-  <h1>Setup notes</h1>
-
-  <section id="vue">
-    <h2>Vue</h2>
-    <p>
-      Tell Vue’s <a href="https://vuejs.org/guide/extras/web-components.html#skipping-component-resolution">template compiler</a> to treat <code>&lt;offscreen-webgl&gt;</code> as a custom element with <code>{"isCustomElement: (tag) => tag === 'offscreen-webgl'"}</code>.
-      In a Vite project, set it in the Vue plugin’s <code>template.compilerOptions</code>.
-    </p>
-  </section>
-
-  <section id="solid">
-    <h2>Solid</h2>
-    <p>
-      The examples use Solid 2. In a Vite project, use the <a href="https://docs.solidjs.com/reference/vite-plugin-solid/">Solid Vite plugin</a> and import <code>render</code> from <code>@solidjs/web</code> in your app entry point.
-    </p>
-  </section>
-
-  <section id="vanilla">
-    <h2>Vanilla HTML</h2>
-    <p>
-      Use the <a href={`${base}/#quick-start`}>Vanilla example</a> as <code>index.html</code> in a Vite project.
-      Vite resolves the package import and bundles the worker.
-    </p>
-    <p>
-      With a plain HTTP server, copy <code>index.es.js</code> and <code>worker.js</code> from the core package’s <code>dist</code> directory next to <code>index.html</code>, then change the import to <code>./index.es.js</code>.
-    </p>
-  </section>
-
-  <section id="shader-urls">
-    <h2>Loading shaders by URL</h2>
-    <p>
-      Set <code>fragmentShaderURL</code> to load a shader from a file. A path beginning with <code>/</code> resolves from the site origin. Include the base path if your site is deployed under a subdirectory.
-      Changing the shader source or its URL rebuilds the pipeline in place.
-    </p>
-  </section>
+  <article class="docs-reference setup-notes">
+    <Content />
+  </article>
 </Docs>
 
 <style>
@@ -50,10 +19,10 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     text-decoration: underline;
     text-underline-offset: 4px;
   }
-  h1 {
+  .setup-notes :global(h1) {
     font-size: clamp(32px, 4.5vw, 52px);
   }
-  section {
+  .setup-notes :global(h2) {
     margin-top: 42px;
   }
 </style>

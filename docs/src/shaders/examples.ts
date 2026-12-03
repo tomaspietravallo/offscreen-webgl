@@ -100,4 +100,86 @@ export const examples: readonly [ShaderExample, ...ShaderExample[]] = [
   vec3 base = mix(vec3(0.04, 0.09, 0.18), vec3(0.1, 0.31, 0.39), terrain * 0.5 + 0.5);
   gl_FragColor = vec4(mix(base, vec3(0.36, 0.83, 0.94), lines), 1.0);`),
 	},
+	{
+		id: 'portfolio-background',
+		title: 'Spectral Waves',
+		description: 'Animated background from tomaspietravallo.com, used since 2026.',
+		source: `
+precision highp float;
+
+uniform float u_time;
+uniform vec2 u_resolution;
+const vec3 u_color = vec3(0.231, 0.510, 0.965);
+const vec3 u_backgroundcolor = vec3(0.039, 0.039, 0.039);
+const float u_speed = 0.3;
+const float u_distortion = 0.3;
+const float u_hueshift = 30.0;
+const float u_intensity = 1.2;
+
+mat3 hueRot(float a) {
+  float c = cos(a), s = sin(a), t = 1.0 - c;
+  return mat3(
+    t*.333+c,      t*.333-s*.577, t*.333+s*.577,
+    t*.333+s*.577, t*.333+c,      t*.333-s*.577,
+    t*.333-s*.577, t*.333+s*.577, t*.333+c
+  );
+}
+
+float colorLuma(vec3 c) {
+  return dot(c, vec3(0.2126, 0.7152, 0.0722));
+}
+
+vec3 hueFromColor(vec3 c, vec3 fallback) {
+  float m = max(max(c.r, c.g), c.b);
+  if (m < 1e-5) return fallback;
+  return clamp(c / m, 0.0, 1.0);
+}
+
+vec3 blendAdaptive(vec3 bg, vec3 effect, float softness) {
+  float bgLum = colorLuma(bg);
+  float lightBg = smoothstep(0.45, 0.95, bgLum);
+  float edge = clamp(softness, 0.0, 1.0);
+  vec3 additive = bg + effect;
+  vec3 effectHue = hueFromColor(effect, vec3(1.0));
+  vec3 tintTarget = mix(bg, effectHue, 0.9);
+  vec3 tint = mix(bg, tintTarget, edge);
+  return mix(additive, tint, lightBg);
+}
+
+void mainImage(out vec4 o, vec2 uv) {
+  vec2 u = (uv * 2.0 - 1.0);
+  u.x *= u_resolution.x / u_resolution.y;
+
+  float time = u_time * u_speed;
+  u /= 0.5 + u_distortion * dot(u, u);
+  u += 0.2 * cos(time) - 7.56;
+
+  vec3 palette[3];
+  palette[0] = u_color;
+  palette[1] = hueRot(radians(u_hueshift)) * u_color;
+  palette[2] = hueRot(radians(-u_hueshift)) * u_color;
+
+  vec3 col = vec3(0.0);
+  float edgeField = 0.0;
+  for (int i = 0; i < 3; i++) {
+    vec2 uv_loop = sin(1.5 * u.yx + 2.0 * cos(u -= 0.01));
+    float val = 1.0 - exp(-6.0 / exp(6.0 * length(uv_loop + sin(5.0 * uv_loop.y - 3.0 * time) / 4.0)));
+    val = pow(clamp(val, 0.0, 1.0), 1.4);
+    edgeField += val;
+    col += val * palette[i];
+  }
+
+  vec3 bands = col * u_intensity;
+  float softMask = 1.0 - exp(-0.85 * edgeField * u_intensity);
+  vec3 rgb = blendAdaptive(u_backgroundcolor, bands, softMask);
+  o = vec4(rgb, 1.0);
+}
+
+void main() {
+  vec4 fragColor;
+  mainImage(fragColor, gl_FragCoord.xy / u_resolution);
+  gl_FragColor = fragColor;
+}
+`,
+	},
 ];

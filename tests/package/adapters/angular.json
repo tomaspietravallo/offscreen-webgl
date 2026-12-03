@@ -1,0 +1,41 @@
+{
+	"version": 1,
+	"projects": {
+		"fixture": {
+			"projectType": "application",
+			"root": "",
+			"architect": {
+				"build": {
+					"builder": "@angular/build:application",
+					"options": {
+						"index": "index.html",
+						"browser": "src/angular.ts",
+						"tsConfig": "tsconfig.angular.json",
+						"outputPath": "node_modules/.angular-output",
+						"assets": [
+							{
+								"glob": "green.glsl",
+								"input": "public",
+								"output": "/"
+							},
+							{
+								"glob": "worker.js",
+								"input": "node_modules/@offscreen-webgl/core/dist",
+								"output": "/"
+							}
+						],
+						"define": { "process.env.NODE_ENV": "'development'" },
+						"optimization": true,
+						"aot": true
+					}
+				}
+			}
+		}
+	},
+	"cli": {
+		"cache": {
+			"enabled": false
+		},
+		"analytics": false
+	}
+}

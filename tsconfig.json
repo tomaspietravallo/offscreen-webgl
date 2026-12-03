@@ -1,5 +1,6 @@
 {
 	"extends": "./tsconfig.base.json",
 	"compilerOptions": { "types": ["node", "vite/client"] },
-	"include": ["packages/*/src", "scripts/**/*.ts", "eslint.config.ts"]
+	"include": ["packages/*/src", "scripts/**/*.ts", "eslint.config.ts"],
+	"exclude": ["packages/svelte"]
 }

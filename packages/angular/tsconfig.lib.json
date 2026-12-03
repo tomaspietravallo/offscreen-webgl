@@ -1,0 +1,14 @@
+{
+	"extends": "./tsconfig.json",
+	"compilerOptions": {
+		"paths": {},
+		"rootDir": "src",
+		"outDir": "dist",
+		"noEmit": false,
+		"allowImportingTsExtensions": false,
+		"sourceMap": true
+	},
+	"angularCompilerOptions": {
+		"compilationMode": "partial"
+	}
+}

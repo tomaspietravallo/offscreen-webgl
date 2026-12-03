@@ -1,0 +1,44 @@
+{
+	"name": "@offscreen-webgl/angular",
+	"version": "1.0.0",
+	"description": "Angular component for @offscreen-webgl/core",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/tomaspietravallo/offscreen-webgl.git",
+		"directory": "packages/angular"
+	},
+	"type": "module",
+	"sideEffects": false,
+	"files": [
+		"dist"
+	],
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js"
+		},
+		"./package.json": "./package.json"
+	},
+	"types": "./dist/index.d.ts",
+	"scripts": {
+		"build": "ngc -p tsconfig.lib.json",
+		"typecheck": "ngc -p tsconfig.json"
+	},
+	"dependencies": {
+		"@offscreen-webgl/core": "1.0.0"
+	},
+	"peerDependencies": {
+		"@angular/core": "^22.0.0"
+	},
+	"devDependencies": {
+		"@angular/core": "22.3.2",
+		"@angular/compiler": "22.3.2",
+		"@angular/compiler-cli": "22.3.2",
+		"typescript": "~6.0.0"
+	},
+	"license": "MIT",
+	"publishConfig": {
+		"access": "public"
+	},
+	"module": "./dist/index.js"
+}

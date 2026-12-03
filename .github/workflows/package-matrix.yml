@@ -13,7 +13,7 @@ jobs:
         strategy:
             fail-fast: false
             matrix:
-                case: [client-esm, client-cjs, ssr-esm, ssr-cjs, element-esm]
+                case: [client-esm, client-cjs, ssr-esm, ssr-cjs, element-esm, adapters]
         steps:
             - uses: actions/checkout@v6
             - uses: actions/setup-node@v6

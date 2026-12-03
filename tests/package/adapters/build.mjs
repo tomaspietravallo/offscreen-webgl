@@ -8,6 +8,7 @@ import { build } from 'vite';
 const frameworks = {
 	vue: { ext: 'ts', plugin: async () => (await import('@vitejs/plugin-vue')).default() },
 	svelte: { ext: 'ts', plugin: async () => (await import('@sveltejs/vite-plugin-svelte')).svelte(), noExternal: true },
+	solid: { ext: 'tsx', plugin: async () => (await import('@solidjs/vite-plugin')).default({ ssr: true }) },
 };
 
 const name = process.argv[2];

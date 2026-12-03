@@ -3,9 +3,13 @@
 	"private": true,
 	"type": "module",
 	"devDependencies": {
+		"@solidjs/babel-plugin": "2.0.3",
+		"@solidjs/vite-plugin": "3.0.1",
+		"@solidjs/web": "2.0.4",
 		"@sveltejs/vite-plugin-svelte": "7.3.3",
 		"@vitejs/plugin-vue": "6.1.1",
 		"@vue/server-renderer": "3.5.47",
+		"solid-js": "2.0.4",
 		"svelte": "5.60.0",
 		"svelte-check": "4.7.9",
 		"typescript": "~6.0.0",

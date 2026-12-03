@@ -28,6 +28,7 @@ const checks = {
 			run('svelte-check/bin/svelte-check', '--tsconfig', 'tsconfig.svelte.json', '--output', 'machine'),
 			/ERROR "types\/svelte\.svelte" (\d+):/g
 		),
+	solid: () => clean('solid', run('typescript/bin/tsc', '-p', 'tsconfig.solid.json')),
 };
 
 checks[process.argv[2]]();

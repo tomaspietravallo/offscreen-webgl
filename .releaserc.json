@@ -101,6 +101,12 @@
 				"pkgRoot": "packages/svelte"
 			}
 		],
+		[
+			"@semantic-release/npm",
+			{
+				"pkgRoot": "packages/solid"
+			}
+		],
 		"./scripts/release-pin-core.ts",
 		[
 			"@semantic-release/git",
@@ -109,7 +115,8 @@
 					"packages/core/package.json",
 					"packages/react/package.json",
 					"packages/vue/package.json",
-					"packages/svelte/package.json"
+					"packages/svelte/package.json",
+					"packages/solid/package.json"
 				],
 				"message": "chore(release): ${nextRelease.version} [skip ci]"
 			}

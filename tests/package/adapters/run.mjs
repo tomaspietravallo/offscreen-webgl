@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { preview } from 'vite';
 
 export const fixture = dirname(fileURLToPath(import.meta.url));
-export const adapters = ['vue', 'svelte'];
+export const adapters = ['vue', 'svelte', 'solid'];
 
 export async function checkAdapter(name, browser) {
 	const run = (...args) =>

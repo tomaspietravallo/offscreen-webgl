@@ -6,7 +6,15 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
 	{
-		ignores: ['**/dist/**', '**/node_modules/**', '.attest/**', 'docs/**', 'tests/vite/**', 'tests/package/fixture/node_modules/**'],
+		ignores: [
+			'**/dist/**',
+			'**/node_modules/**',
+			'.attest/**',
+			'**/.svelte-kit/**',
+			'docs/**',
+			'tests/vite/**',
+			'tests/package/fixture/node_modules/**',
+		],
 	},
 	js.configs.recommended,
 	tseslint.configs.recommended,

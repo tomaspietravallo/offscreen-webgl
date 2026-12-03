@@ -4,6 +4,6 @@
 		"noUnusedLocals": false,
 		"noUnusedParameters": false
 	},
-	"include": ["../../packages/*/src", "./**/*.ts"],
+	"include": ["../../packages/core/src", "../../packages/react/src", "./**/*.ts"],
 	"exclude": []
 }

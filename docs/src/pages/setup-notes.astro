@@ -1,0 +1,28 @@
+---
+import Docs from '../layouts/Docs.astro';
+import { Content } from '../content/setup-notes.mdx';
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+---
+
+<Docs page="Setup notes" markdown="setup-notes.md">
+  <a class="back-link" data-agent-docs-exclude href={`${base}/#installation`}>← Back to installation</a>
+  <article class="docs-reference setup-notes">
+    <Content />
+  </article>
+</Docs>
+
+<style>
+  .back-link {
+    color: #bcbcc3;
+    font-size: 15px;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  .setup-notes :global(h1) {
+    font-size: clamp(32px, 4.5vw, 52px);
+  }
+  .setup-notes :global(h2) {
+    margin-top: 42px;
+  }
+</style>

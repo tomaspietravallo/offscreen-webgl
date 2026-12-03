@@ -11,10 +11,16 @@
 	"dependencies": {
 		"@astrojs/mdx": "8.1.6",
 		"@astrojs/react": "7.1.9",
+		"@codemirror/view": "6.44.2",
 		"@fontsource-variable/geist": "5.3.0",
 		"@fontsource-variable/geist-mono": "5.3.0",
+		"@lezer/highlight": "1.2.5",
+		"@uiw/codemirror-theme-dracula": "4.25.14",
+		"@uiw/react-codemirror": "4.25.14",
 		"astro": "7.4.13",
 		"browserslist": "4.29.6",
+		"codemirror-lang-glsl": "0.5.0",
+		"copy-text-to-clipboard": "3.2.2",
 		"lucide-react": "1.82.0",
 		"react": "19.3.1",
 		"react-dom": "19.3.1",
@@ -22,7 +28,13 @@
 	},
 	"devDependencies": {
 		"@typescript-eslint/parser": "8.73.0",
+		"cheerio": "1.2.0",
 		"eslint": "10.15.0",
-		"eslint-plugin-compat": "7.0.2"
+		"eslint-plugin-compat": "7.0.2",
+		"rehype-parse": "9.0.1",
+		"rehype-remark": "10.0.1",
+		"remark-gfm": "4.0.1",
+		"remark-stringify": "11.0.0",
+		"unified": "11.0.5"
 	}
 }

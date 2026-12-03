@@ -1,6 +1,7 @@
 import { readFile, access } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
+import { animation, errors, multipass, quickStart, streaming, uniforms } from '../src/examples/code-examples.mjs';
 
 const html = await readFile('dist/index.html', 'utf8');
 assert.match(html, /<html[\s>]/i, 'Homepage must contain HTML');
@@ -11,4 +12,21 @@ assert.match(html, /Suggested minimum browser versions/, 'Homepage must include 
 const assets = [...html.matchAll(/(?:href|src)="\/offscreen-webgl\/(_astro\/[^"?#]+\.(?:js|css))/g)];
 assert.ok(assets.length, 'Homepage must reference a built CSS or JavaScript asset');
 for (const [, asset] of assets) await access(resolve('dist', asset));
+const [markdown, llmsIndex] = await Promise.all([readFile('dist/index.md', 'utf8'), readFile('dist/llms.txt', 'utf8')]);
+assert.match(html, /rel="alternate" type="text\/markdown" href="\/offscreen-webgl\/index\.md"/);
+assert.ok(markdown.startsWith('\uFEFF'), 'Markdown must declare UTF-8 even when served without a charset');
+assert.match(markdown, /StrictMode’s development/);
+assert.match(markdown, /^## Quick start$/m);
+assert.ok(markdown.includes('number \\| boolean \\| array'), 'Markdown must escape pipes inside table cells');
+assert.match(markdown, /Browser compatibility guidance/);
+assert.doesNotMatch(markdown, /Copy agent prompt|\.agent-docs-status|<astro-island/);
+const exampleGroups = { quickStart, uniforms, streaming, animation, multipass, errors };
+for (const [group, examples] of Object.entries(exampleGroups)) {
+	for (const { label, lang, code } of examples) {
+		const block = [`**${label}**`, '', '```' + lang, code, '```'].join('\n');
+		assert.ok(markdown.includes(block), `Markdown is missing the ${label} example for ${group}`);
+	}
+}
+assert.match(markdown, /pnpm add @offscreen-webgl\/react/);
+assert.match(llmsIndex, /https:\/\/tomaspietravallo\.github\.io\/offscreen-webgl\/index\.md/);
 console.log(`Documentation smoke test passed (${assets.length} assets).`);

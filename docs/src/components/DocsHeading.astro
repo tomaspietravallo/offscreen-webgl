@@ -1,0 +1,17 @@
+---
+const { id } = Astro.props;
+
+const previousIds = {
+  'props-reference': 'props',
+  'animating-uniforms': 'animation',
+  'multi-pass-rendering': 'multipass',
+  'versions-and-releases': 'versions',
+};
+
+const previousId = previousIds[id];
+---
+
+<h2 {id}>
+  {previousId && <span id={previousId} class="docs-heading-anchor" aria-hidden="true"></span>}
+  <slot />
+</h2>

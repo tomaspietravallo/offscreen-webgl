@@ -1,0 +1,19 @@
+---
+import Docs from '../layouts/Docs.astro';
+import DocsHero from '../components/DocsHero.astro';
+import DocsHeading from '../components/DocsHeading.astro';
+import DocsTable from '../components/DocsTable.astro';
+import { Content, frontmatter, getHeadings } from '../content/reference.mdx';
+
+const navigation = [
+  { slug: 'getting-started', text: 'Getting started' },
+  ...(await getHeadings()).filter(({ depth }) => depth === 2),
+];
+---
+
+<Docs {navigation}>
+  <DocsHero title={frontmatter.title} description={frontmatter.description} />
+  <article class="docs-reference">
+    <Content components={{ h2: DocsHeading, table: DocsTable }} />
+  </article>
+</Docs>

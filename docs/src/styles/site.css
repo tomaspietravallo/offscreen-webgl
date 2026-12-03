@@ -65,10 +65,8 @@ a {
 }
 .beta,
 .eyebrow,
-.section-number,
 .side-label,
-.demo-controls,
-.demo-caption {
+.demo-controls {
 	font-family: 'Geist Mono Variable', monospace;
 	font-size: 14px;
 	letter-spacing: 0.09em;
@@ -164,11 +162,8 @@ main {
 	padding: 36px 36px 100px;
 	margin: auto;
 }
-.eyebrow,
-.section-number {
-	color: #d0d0d5;
-}
 .eyebrow {
+	color: #d0d0d5;
 	scroll-margin-top: 100px;
 }
 .eyebrow span:first-child {
@@ -272,55 +267,30 @@ h3 {
 	width: 110px;
 }
 .demo-caption {
-	display: flex;
-	justify-content: space-between;
 	color: #aaaab1;
-	margin-top: 14px;
-	gap: 15px;
-}
-.demo-caption span:last-child {
-	font-family: 'Geist Variable', sans-serif;
-	letter-spacing: 0;
 	font-size: 14px;
+	margin-top: 14px;
 }
-section {
+.docs-reference > h2 {
+	position: relative;
+	margin-top: 72px;
+}
+.docs-heading-anchor {
+	position: absolute;
+	top: 0;
+}
+.docs-reference [id] {
 	scroll-margin-top: 100px;
-	margin-top: 105px;
 }
-section > p,
-section > ul {
+.docs-reference > p,
+.docs-reference > ul {
 	line-height: 1.8;
 	color: #bcbcc3;
 }
-section a {
+.docs-reference a {
 	color: #f0f0f2;
 	text-decoration: underline;
 	text-underline-offset: 3px;
-}
-.feature-grid {
-	display: grid;
-	grid-template-columns: repeat(3, 1fr);
-	border: 1px solid #303034;
-	margin-top: 35px;
-}
-.feature-grid > div {
-	padding: 23px;
-	border-right: 1px solid #303034;
-}
-.feature-grid > div:last-child {
-	border: 0;
-}
-.feature-grid span {
-	font:
-		13px 'Geist Mono Variable',
-		monospace;
-	color: #c3c3ca;
-}
-.feature-grid p {
-	color: #b4b4bc;
-	font-size: 15px;
-	line-height: 1.65;
-	margin: 0;
 }
 pre {
 	tab-size: 2;
@@ -436,16 +406,9 @@ footer span:first-child {
 	main {
 		padding: 24px 3% 80px;
 	}
-	section,
+	.docs-reference [id],
 	.eyebrow {
 		scroll-margin-top: 145px;
-	}
-	.feature-grid {
-		grid-template-columns: 1fr;
-	}
-	.feature-grid > div {
-		border-right: 0;
-		border-bottom: 1px solid #303034;
 	}
 	.demo-canvas {
 		height: 270px;
@@ -464,8 +427,7 @@ footer span:first-child {
 	.beta {
 		display: none;
 	}
-	.demo-controls,
-	.demo-caption {
+	.demo-controls {
 		align-items: flex-start;
 		flex-direction: column;
 	}
@@ -565,4 +527,32 @@ footer span:first-child {
 	padding-top: 14px;
 	color: #bcbcc3;
 	font-size: 14px;
+}
+
+.site-links {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: clamp(14px, 3vw, 32px);
+	font-size: 15px;
+	color: #c1c1c7;
+}
+.site-links a:hover,
+.site-links a[aria-current='page'] {
+	color: #f7f7f7;
+	text-decoration: underline;
+	text-underline-offset: 5px;
+}
+@media (max-width: 540px) {
+	.site-links {
+		font-size: 14px;
+	}
+	.site-links .github {
+		display: none;
+	}
+}
+@media (max-width: 360px) {
+	.brand-mark {
+		display: none;
+	}
 }

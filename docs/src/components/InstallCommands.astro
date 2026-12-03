@@ -1,0 +1,8 @@
+---
+import CodeTabs from './CodeTabs.astro';
+import { install } from '../examples/code-examples.mjs';
+---
+
+{install.map(({ id, heading, examples }) => (
+  <CodeTabs {id} {heading} label={`Package manager for ${heading}`} {examples} />
+))}

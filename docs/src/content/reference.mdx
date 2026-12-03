@@ -1,108 +1,42 @@
 ---
-layout: ../layouts/Docs.astro
+title: Shaders, off the main thread.
+description: Framework-agnostic WebGL fragment shader rendering with an OffscreenCanvas and a shared Web Worker. Keep your interface responsive while your visuals do their thing.
 ---
 
-import ShaderDemo from '../components/ShaderDemo.jsx';
-import ReleaseVersions from '../components/ReleaseVersions.astro';
+import AgentDocsActions from '../components/AgentDocsActions.astro';
 import BrowserCompatibility from '../components/BrowserCompatibility.astro';
-import { ArrowUpRight } from 'lucide-react';
-import { siGithub } from 'simple-icons';
-
-<div id="getting-started" className="eyebrow">
-	<span></span> Getting started
-</div>
-
-# Shaders, off the main thread.
-
-<p className="lead">
-	Framework-agnostic WebGL fragment shader rendering with an OffscreenCanvas and a shared Web Worker. Keep your interface responsive while
-	your visuals do their thing.
-</p>
-
-<div className="hero-actions">
-	<a className="button primary" href="#quick-start">
-		Get started <ArrowUpRight className="icon" aria-hidden="true" />
-	</a>
-	<a className="button secondary" href="https://github.com/tomaspietravallo/offscreen-webgl">
-		View on GitHub{' '}
-		<svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
-			<path fill="currentColor" d={siGithub.path} />
-		</svg>
-	</a>
-</div>
-
-<ShaderDemo client:only="react" />
-
-<div className="demo-caption">
-	<span>01 / INTERACTIVE PREVIEW</span>
-	<span>Move the sliders to shape the wave.</span>
-</div>
-
-<section id="overview">
-<div className="section-number">01</div>
+import CodeTabs from '../components/CodeTabs.astro';
+import InstallCommands from '../components/InstallCommands.astro';
+import ReleaseVersions from '../components/ReleaseVersions.astro';
+import { quickStart, uniforms, streaming, animation, multipass, errors } from '../examples/code-examples.mjs';
 
 ## Overview
 
 Each component creates a canvas in the DOM. Each canvas is transferred to a shared worker, which renders the shaders using one WebGL context on an `OffscreenCanvas` and presents frames to the component canvases without involving the main thread. Each component has its own shaders, uniforms, frame rate, and buffers.
 
-<div className="feature-grid"><div><span>01</span><h3>Off the main thread</h3><p>The render loop runs in a worker, leaving the main thread free for your interface.</p></div><div><span>02</span><h3>Framework agnostic</h3><p>Use the custom element anywhere, or the optional React wrapper with uniforms as props.</p></div><div><span>03</span><h3>One shared context</h3><p>Multiple canvases share a WebGL context, with frame transfer and memory costs.</p></div></div>
-</section>
-
-<section id="installation">
-<div className="section-number">02</div>
+- The worker render loop leaves the main thread free for your interface.
+- Use the custom element with any framework or the optional React wrapper.
+- Multiple canvases share one WebGL context, with frame transfer and memory costs.
 
 ## Installation
 
-Install the package. It has no dependencies and works with any framework.
+Install the React wrapper for React, or the dependency-free custom element for Vue, Svelte, Solid, and plain HTML. Run the command for your stack.
 
-```bash
-npm install @offscreen-webgl/react  # React component
-npm install @offscreen-webgl/core   # custom element only, no framework
-```
+<InstallCommands />
 
 The package is in beta and its API may change. The browser must support Web Workers, OffscreenCanvas, and WebGL.
 
-</section>
-
-<section id="quick-start">
-<div className="section-number">03</div>
+[Setup notes](./setup-notes/)
 
 ## Quick start
 
+<AgentDocsActions />
+
 Give the component a sized parent and a GLSL fragment shader. The canvas fills its parent.
 
-```tsx
-import { OffscreenWebGL } from '@offscreen-webgl/react';
-
-const shader = `
-  precision highp float;
-  uniform vec2 u_resolution;
-
-  void main() {
-    vec2 uv = gl_FragCoord.xy / u_resolution;
-    gl_FragColor = vec4(uv.x, uv.y, 0.0, 1.0);
-  }
-`;
-
-export default function App() {
-	return (
-		<div style={{ width: 400, height: 400 }}>
-			<OffscreenWebGL fragmentShader={shader} />
-		</div>
-	);
-}
-```
-
-You can also load a shader with `fragmentShaderURL`. URL paths beginning with `/` resolve from the site origin, so include your base path when deploying under a subdirectory. Changing a shader or URL prop rebuilds the pipeline in place.
-
-</section>
-
-<section id="props">
-<div className="section-number">04</div>
+<CodeTabs id="quickStart-code" label="Quick start framework" examples={quickStart} />
 
 ## Props reference
-
-<div className="table-wrap">
 
 | Prop                    | Type                                   | Default / purpose                                                                           |
 | ----------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------- |
@@ -121,40 +55,17 @@ You can also load a shader with `fragmentShaderURL`. URL paths beginning with `/
 | `stats`                 | `boolean`                              | Development only: overlay with frame rate, paint time, mode and size.                       |
 | `u_<name>`              | `number \| boolean \| array`           | Uniform of any non-sampler type; see [Uniforms](#uniforms).                                 |
 
-</div>
-
 ### Pausing hidden components
 
-By default, a component pauses animation, stream sampling and repaints while its canvas cannot be seen: when it is outside the viewport or a scroll container (resuming about 100px before it scrolls back in), when the document is hidden, or when `content-visibility: auto` skips it. Uniform props and stream values that change while paused are applied when the component resumes, and it repaints immediately with the current uniforms. Set `pauseWhenHidden={false}` to keep rendering while hidden.
+By default, a component pauses animation, stream sampling and repaints while its canvas cannot be seen: when it is outside the viewport or a scroll container (resuming about 100px before it scrolls back in), when the document is hidden, or when `content-visibility: auto` skips it. Uniform props and stream values that change while paused are applied when the component resumes, and it repaints immediately with the current uniforms. Set the React prop or custom element property `pauseWhenHidden` to `false` to keep rendering while hidden.
 
 StrictMode's development remount reuses the same worker state instead of compiling the shaders twice.
 
-</section>
-
-<section id="uniforms">
-<div className="section-number">05</div>
-
 ## Uniforms
 
-Pass uniforms as top-level props. With TypeScript 5.4 or later, for a literal shader string, TypeScript infers names and checks values without a helper. Uniforms are optional; vector values must be tuples of the corresponding length. The component manages `u_resolution` in canvas pixels and updates it on resize.
+Pass uniforms as top-level props in React or through the custom element’s `uniforms` property. In React, with TypeScript 5.4 or later, for a literal shader string, TypeScript infers names and checks values without a helper. For example, a two-item `u_color` tuple or a prop named `u_colour` is a type error for the shader below. Uniforms are optional; vector values must be tuples of the corresponding length. The component manages `u_resolution` in canvas pixels and updates it on resize.
 
-```tsx
-const colorShader = `
-  precision highp float;
-  uniform vec3 u_color;
-  uniform float u_opacity;
-  void main() { gl_FragColor = vec4(u_color, u_opacity); }
-`;
-
-// Correct
-<OffscreenWebGL fragmentShader={colorShader} u_color={[1, 0.4, 0.2]} u_opacity={0.8} />;
-
-// Type error: uniform with mismatched dimension
-<OffscreenWebGL fragmentShader={colorShader} u_color={[1, 0.4]} u_opacity={0.8} />;
-
-// Type error: uniform typo (u_color vs u_colour)
-<OffscreenWebGL fragmentShader={colorShader} u_colour={[1, 0.4, 0.2]} u_opacity={0.8} />;
-```
+<CodeTabs id="uniforms-code" label="Uniforms framework" examples={uniforms} />
 
 The renderer uploads each uniform with the call that matches its declared type, so every non-sampler type works:
 
@@ -172,41 +83,9 @@ Inference supports all of these types, optional precision qualifiers, comma-sepa
 
 ### Streaming mouse and scroll input
 
-Create a stable stream for values that change frequently. Its initial values define the uniform names and scalar/vector shapes; `set` changes one value and `update` changes several together. These calls do not need a React render.
+Create a stable stream for values that change frequently. Its initial values define the uniform names and scalar/vector shapes; `set` changes one value and `update` changes several together. These calls do not need a framework render.
 
-```tsx
-import { useState } from 'react';
-import { createUniformStream, OffscreenWebGL } from '@offscreen-webgl/react';
-
-const mouseShader = `
-  precision highp float;
-  uniform vec2 u_resolution;
-  uniform vec2 u_mouse;
-  uniform float u_scroll;
-  void main() {
-    vec2 mouse = u_mouse / u_resolution;
-    gl_FragColor = vec4(mouse, u_scroll, 1.0);
-  }
-`;
-
-export function MouseShader() {
-	const [stream] = useState(() => createUniformStream({ u_mouse: [0, 0], u_scroll: 0 }));
-	return (
-		<div
-			style={{ width: 400, height: 400 }}
-			onPointerMove={(event) => {
-				const bounds = event.currentTarget.getBoundingClientRect();
-				stream.set('u_mouse', [
-					(event.clientX - bounds.left) * devicePixelRatio,
-					(bounds.bottom - event.clientY) * devicePixelRatio,
-				]);
-			}}
-		>
-			<OffscreenWebGL fragmentShader={mouseShader} uniformStream={stream} refreshRate={60} />
-		</div>
-	);
-}
-```
+<CodeTabs id="streaming-code" label="Uniform streaming framework" examples={streaming} />
 
 Use `stream.set('u_scroll', progress)` for normalized scroll progress, or `stream.update({ u_mouse: [x, y], u_scroll: progress })` to publish a complete update. Updates with unchanged values are ignored. Stream values accept numbers, booleans (stored as 0 or 1) and non-empty arrays, so vectors, matrices and uniform arrays can be streamed, as arrays or typed arrays such as `Float32Array`. Names and vector lengths are typed from the initial values, so `set` and `update` reject unknown names and wrong shapes at compile time, and throw at runtime. The renderer supplies `u_resolution`, `u_time` and `u_frame` directly. Use a new stream to change the layout. Stream layouts are not checked against the shader source.
 
@@ -223,11 +102,6 @@ Cross-origin resources must also satisfy the embedder policy, and the `cross-ori
 
 A stream can drive multiple canvases. Replacing or removing `uniformStream` disconnects the previous stream; removing it leaves the last applied values on the canvas. Unmounting disconnects the component. Keep each uniform in either a stream or props to avoid competing writes. This transport handles numeric uniforms; camera frames and media textures need a separate API.
 
-</section>
-
-<section id="animation">
-<div className="section-number">06</div>
-
 ## Animating uniforms
 
 Declare the uniforms your shader uses. The renderer discovers them in each linked program and caches their locations.
@@ -240,77 +114,34 @@ Declare the uniforms your shader uses. The renderer discovers them in each linke
 
 An active automatic `u_time` or `u_frame` drives repaints at `refreshRate`. All three uniforms are reserved for the renderer. A shader that uses only `u_resolution` repaints on demand.
 
-```tsx
-import { OffscreenWebGL } from '@offscreen-webgl/react';
-
-const shader = `
-  precision highp float;
-  uniform float u_time;
-
-  void main() {
-    gl_FragColor = vec4(vec3(0.5 + 0.5 * sin(u_time)), 1.0);
-  }
-`;
-
-<OffscreenWebGL fragmentShader={shader} />;
-```
-
-</section>
-
-<section id="multipass">
-<div className="section-number">07</div>
+<CodeTabs id="animation-code" label="Animation framework" examples={animation} />
 
 ## Multi-pass rendering
 
 Pass nested arrays to `fragmentShader` or `fragmentShaderURL` to configure shader groups. Shaders within a group ping-pong through framebuffer objects; the final group renders to the canvas. A custom vertex shader is shared by all passes; without one, each pass gets the built-in vertex shader for its GLSL version. The previous pass is available as `uniform sampler2D u_buffer0` (`texture2D` in GLSL ES 1.00, `texture` in ES 3.00).
 
-```tsx
-<OffscreenWebGL fragmentShader={[[firstPass, secondPass], [finalPass]]} />
-```
-
-</section>
-
-<section id="errors">
-<div className="section-number">08</div>
+<CodeTabs id="multipass-code" label="Multi-pass rendering framework" examples={multipass} />
 
 ## Errors
 
-Pass `onError` to receive failures as `OffscreenWebGLError` instances. The canvas also gets `data-error="true"`. Without `onError`, each distinct error is logged to the console once outside production builds.
+Use React’s `onError` prop or listen for the custom element’s cancelable `error` event. The event’s `detail` is an `OffscreenWebGLError` instance. The canvas also gets `data-error="true"`. Without `onError`, each distinct error is logged to the console once outside production builds.
 
-```tsx
-import { OffscreenWebGL, type OffscreenWebGLError } from '@offscreen-webgl/react';
-
-function report(error: OffscreenWebGLError) {
-	console.error(error.kind, error.message, error.cause);
-}
-
-<OffscreenWebGL fragmentShader={shader} onError={report} />;
-```
+<CodeTabs id="errors-code" label="Error handling framework" examples={errors} />
 
 `kind` says where the error came from: `compile`, `link`, `fetch`, `context-lost`, `worker`, `unsupported`, `invalid-input`, `invalid-state` or `cleanup`. Compile and link errors include the browser's shader info log unchanged in the message, prefixed with the stage and, for multi-pass shaders, the zero-based group and pass. When the failure started as a thrown error, such as a failed `fetch`, that original error is kept as `cause`.
 
 Compile, link, fetch and unsupported errors during setup stop the component from rendering; `data-ready` stays `false` and `onReady` is not called until a corrected shader is passed.
-
-</section>
-
-<section id="limitations">
-<div className="section-number">09</div>
 
 ## Limitations
 
 - The component renders an empty `<offscreen-webgl>` on the server and starts rendering on the client after hydration.
 - The transferred canvas output is released when the canvas element is garbage collected.
 - Media and camera textures are not yet supported.
-- The worker is a separate file, `@offscreen-webgl/core/worker.js`. Vite, webpack 5 and Parcel bundle it automatically; with Vite, add `optimizeDeps: { exclude: ['@offscreen-webgl/core'] }` so the dev server finds it. With esbuild or other tools, serve that file next to your bundle or pass `runtime={createRuntime({ createWorker: () => new Worker(url, { type: 'module' }) })}`. If the worker cannot load, or Web Worker or OffscreenCanvas is unsupported, rendering falls back to the main thread automatically.
+- The worker is a separate file, `@offscreen-webgl/core/worker.js`. Vite, webpack 5 and Parcel bundle it automatically for production. If the Vite dev server returns a 404 for the worker after dependency pre-bundling, add `optimizeDeps: { exclude: ['@offscreen-webgl/core'] }` to your Vite config. This was reproduced with Vite 7 under pnpm and the exclusion fixed it. With esbuild or other tools, serve that file next to your bundle or pass `runtime={createRuntime({ createWorker: () => new Worker(url, { type: 'module' }) })}`. If the worker cannot load, or Web Worker or OffscreenCanvas is unsupported, rendering falls back to the main thread automatically.
 - A Content Security Policy can allow the same-origin worker with `worker-src 'self'`.
 - The library requires the browser features listed below. The example needs WebGL enabled to render.
 
 <BrowserCompatibility />
-
-</section>
-
-<section id="versions">
-<div className="section-number">10</div>
 
 ## Versions and releases
 
@@ -319,5 +150,3 @@ Releases follow [Semantic Versioning](https://semver.org/). The npm `latest` tag
 <ReleaseVersions />
 
 Browse the [npm version history](https://www.npmjs.com/package/@offscreen-webgl/react?activeTab=versions) and [GitHub releases](https://github.com/tomaspietravallo/offscreen-webgl/releases) for more details.
-
-</section>

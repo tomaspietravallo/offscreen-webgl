@@ -1,0 +1,11 @@
+---
+import Docs from '../layouts/Docs.astro';
+import ShaderPlayground from '../components/ShaderPlayground.jsx';
+import '../styles/shaders.css';
+---
+
+<Docs page="Playground">
+  <h1 class="shader-playground-title">Shader playground</h1>
+  <p class="lead">Edit a GLSL fragment shader and see the result as you type.</p>
+  <ShaderPlayground client:only="react" />
+</Docs>

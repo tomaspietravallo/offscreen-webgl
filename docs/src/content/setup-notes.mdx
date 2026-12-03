@@ -1,0 +1,19 @@
+# Setup notes
+
+## Vue
+
+Tell Vue’s [template compiler](https://vuejs.org/guide/extras/web-components.html#skipping-component-resolution) to treat `<offscreen-webgl>` as a custom element with `isCustomElement: (tag) => tag === 'offscreen-webgl'`. In a Vite project, set it in the Vue plugin’s `template.compilerOptions`.
+
+## Solid
+
+The examples use Solid 2. In a Vite project, use the [Solid Vite plugin](https://docs.solidjs.com/reference/vite-plugin-solid/) and import `render` from `@solidjs/web` in your app entry point.
+
+## Vanilla
+
+Use the [Vanilla example](../#quick-start) as `index.html` in a Vite project. Vite resolves the package import and bundles the worker.
+
+With a plain HTTP server, copy `index.es.js` and `worker.js` from the core package’s `dist` directory next to `index.html`, then change the import to `./index.es.js`.
+
+## Shader URLs
+
+Set `fragmentShaderURL` to load a shader from a file. A path beginning with `/` resolves from the site origin. Include the base path if your site is deployed under a subdirectory. Changing the shader source or its URL rebuilds the pipeline in place.

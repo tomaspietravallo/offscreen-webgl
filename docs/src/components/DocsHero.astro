@@ -1,0 +1,30 @@
+---
+import { ArrowUpRight } from 'lucide-react';
+import { siGithub } from 'simple-icons';
+import ShaderDemo from './ShaderDemo.jsx';
+
+const { title, description } = Astro.props;
+---
+
+<div id="getting-started" class="eyebrow" data-agent-docs-exclude>
+  <span></span> Getting started
+</div>
+
+<h1>{title}</h1>
+<p class="lead">{description}</p>
+
+<div data-agent-docs-exclude>
+  <div class="hero-actions">
+    <a class="button primary" href="#quick-start">
+      Get started <ArrowUpRight className="icon" aria-hidden="true" />
+    </a>
+    <a class="button secondary" href="https://github.com/tomaspietravallo/offscreen-webgl">
+      View on GitHub
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+        <path fill="currentColor" d={siGithub.path} />
+      </svg>
+    </a>
+  </div>
+  <ShaderDemo client:only="react" />
+  <div class="demo-caption">Move the sliders to shape the wave.</div>
+</div>

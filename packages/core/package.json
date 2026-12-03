@@ -1,6 +1,6 @@
 {
 	"name": "@offscreen-webgl/core",
-	"version": "1.0.0",
+	"version": "1.1.0",
 	"description": "Framework-agnostic WebGL shader rendering with OffscreenCanvas and a Web Worker, as an <offscreen-webgl> custom element",
 	"homepage": "https://tomaspietravallo.github.io/offscreen-webgl/",
 	"bugs": {

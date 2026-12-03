@@ -1,13 +1,14 @@
 {
 	"name": "offscreen-webgl-workspace",
 	"private": true,
-	"description": "Development workspace for @offscreen-webgl/core and @offscreen-webgl/react",
+	"description": "Development workspace for offscreen-webgl and its framework adapters",
 	"homepage": "https://tomaspietravallo.github.io/offscreen-webgl/",
 	"bugs": {
 		"url": "https://github.com/tomaspietravallo/offscreen-webgl/issues"
 	},
 	"type": "module",
 	"workspaces": [
+		"packages/core",
 		"packages/*"
 	],
 	"scripts": {

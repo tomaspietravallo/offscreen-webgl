@@ -9,11 +9,12 @@ import assert from 'node:assert/strict';
 import { build as esbuild } from 'esbuild';
 import { chromium } from 'playwright';
 import { build, createServer, preview } from 'vite';
+import { adapters, checkAdapter, fixture as adapterFixture } from './adapters/run.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const fixture = resolve(root, 'tests/package/fixture');
 const packages = ['core', 'react'];
-const installed = (name) => resolve(fixture, 'node_modules/@offscreen-webgl', name);
+const installed = (name, target = fixture) => resolve(target, 'node_modules/@offscreen-webgl', name);
 const cacheDir = resolve(fixture, 'node_modules/.vite');
 const DEV_MARKER = 'data-offscreen-webgl-stats';
 const expected = [
@@ -106,24 +107,35 @@ const cases = {
 	},
 };
 
-const selected = process.argv.slice(2);
-for (const name of selected) assert.ok(name in cases, `Unknown case ${name}. Expected one of: ${Object.keys(cases).join(', ')}`);
+const allCases = [...Object.keys(cases), ...adapters, 'adapters'];
+const requested = process.argv.length > 2 ? process.argv.slice(2) : [...Object.keys(cases), 'adapters'];
+for (const name of requested) assert.ok(allCases.includes(name), `Unknown case ${name}. Expected one of: ${allCases.join(', ')}`);
 
-await install();
-await checkDist();
+const selected = [...new Set(requested.flatMap((name) => (name === 'adapters' ? adapters : [name])))];
+
+if (selected.some((name) => name in cases)) {
+	await install(packages, fixture);
+	await checkDist();
+}
+const selectedAdapters = selected.filter((name) => adapters.includes(name));
+if (selectedAdapters.length) {
+	execFileSync('npm', ['install', '--no-package-lock'], { cwd: adapterFixture, stdio: 'inherit' });
+	await install(['core', ...selectedAdapters], adapterFixture);
+}
 
 const browser = await chromium.launch({ channel: 'chromium', args: ['--enable-webgl', '--use-gl=angle', '--ignore-gpu-blocklist'] });
 let current = '';
 try {
-	for (const name of selected.length ? selected : Object.keys(cases)) {
+	for (const name of selected) {
 		current = name;
-		await cases[name]();
+		if (name in cases) await cases[name]();
+		else await checkAdapter(name, browser);
 	}
 } finally {
 	await browser.close();
 }
 
-async function install() {
+async function install(packages, target) {
 	const packDir = await mkdtemp(join(tmpdir(), 'offscreen-webgl-pack-'));
 	try {
 		for (const name of packages) {
@@ -132,9 +144,9 @@ async function install() {
 				stdio: 'ignore',
 			});
 			const [filename] = (await readdir(packDir)).filter((file) => file.endsWith('.tgz') && file.includes(`-${name}-`));
-			await rm(installed(name), { recursive: true, force: true });
-			await mkdir(installed(name), { recursive: true });
-			execFileSync('tar', ['-xzf', join(packDir, filename), '-C', installed(name), '--strip-components=1']);
+			await rm(installed(name, target), { recursive: true, force: true });
+			await mkdir(installed(name, target), { recursive: true });
+			execFileSync('tar', ['-xzf', join(packDir, filename), '-C', installed(name, target), '--strip-components=1']);
 		}
 	} finally {
 		await rm(packDir, { recursive: true, force: true });

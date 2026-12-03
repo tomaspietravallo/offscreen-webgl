@@ -1,0 +1,41 @@
+{
+	"name": "@offscreen-webgl/vue",
+	"version": "1.0.0",
+	"description": "Vue component for @offscreen-webgl/core",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/tomaspietravallo/offscreen-webgl.git",
+		"directory": "packages/vue"
+	},
+	"type": "module",
+	"sideEffects": false,
+	"files": [
+		"dist"
+	],
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.es.js"
+		},
+		"./package.json": "./package.json"
+	},
+	"types": "./dist/index.d.ts",
+	"scripts": {
+		"build": "vite build",
+		"typecheck": "tsc -p ."
+	},
+	"dependencies": {
+		"@offscreen-webgl/core": "1.0.0"
+	},
+	"peerDependencies": {
+		"vue": "^3.5.0"
+	},
+	"devDependencies": {
+		"vue": "3.5.47"
+	},
+	"license": "MIT",
+	"publishConfig": {
+		"access": "public"
+	},
+	"module": "./dist/index.es.js"
+}

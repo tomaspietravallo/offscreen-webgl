@@ -84,7 +84,9 @@ npm test
 
 ## Publishing
 
-Two packages are published from `packages/`: `@offscreen-webgl/core` and `@offscreen-webgl/react` (previously `react-offscreen-webgl`). semantic-release publishes both with the same version, core first, and pins the React package's dependency on the core to that exact version (`scripts/release-pin-core.ts`). Publishing uses [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) and does not require an npm token in GitHub Actions. Releases include a provenance attestation.
+Core and the React, Vue, Svelte, Solid, and Angular adapters ship at the same version. Semantic-release publishes core first and pins each adapter's core dependency to that version in `scripts/release-pin-core.ts`. Each npm package trusts the GitHub Actions workflow `publish.yml` for `tomaspietravallo/offscreen-webgl`. The workflow publishes with npm provenance.
+
+For a coordinated release, review the adapter PRs on their stacked branches and merge the integration PR into `main` once. Use a merge commit, or use a squash commit with a conventional `feat:` title. Main's publish workflow sees all four adapters in one push and computes one release version.
 
 Pushes to `main` run the tests and semantic-release. `fix` and `hotfix` bump the patch version, `feat` bumps the minor version, and conventional breaking changes (such as `feat!:` or a `BREAKING CHANGE` footer) bump the major version. `ci`, `docs`, and `chore` commits are excluded. Include `[skip release]` in a work-in-progress commit message to prevent it from triggering a release. The highest eligible bump wins, and eligible commit summaries become the GitHub release notes.
 

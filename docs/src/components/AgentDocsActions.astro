@@ -1,0 +1,53 @@
+---
+import { Clipboard } from 'lucide-react';
+
+const markdownPath = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/index.md`;
+const markdownUrl = new URL(markdownPath, Astro.site);
+const prompt = `Read the offscreen-webgl documentation at ${markdownUrl.href} and inspect my project. Help me add a fragment shader using the API that fits my stack. Follow the documented setup and explain how to verify that the shader renders.`;
+---
+
+<div class="agent-docs-actions" data-agent-docs-exclude>
+  <button type="button" class="button secondary" data-agent-prompt={prompt}>
+    <Clipboard className="icon" aria-hidden="true" />
+    Copy agent prompt
+  </button>
+  <a href={markdownPath}>View as Markdown</a>
+  <span role="status" class="agent-docs-status"></span>
+</div>
+
+<script>
+  const button = document.querySelector<HTMLButtonElement>('[data-agent-prompt]');
+  const status = document.querySelector('.agent-docs-status');
+
+  if (button && status) {
+    button.addEventListener('click', async () => {
+      status.textContent = '';
+      try {
+        await navigator.clipboard.writeText(button.dataset.agentPrompt ?? '');
+        status.textContent = 'Prompt copied.';
+      } catch {
+        status.textContent = 'Clipboard unavailable. You can still open the Markdown docs.';
+      }
+    });
+  }
+</script>
+
+<style>
+  .agent-docs-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px 16px;
+    margin-bottom: 20px;
+    font-size: 15px;
+  }
+  .agent-docs-actions button {
+    gap: 8px;
+    background: transparent;
+    font-family: inherit;
+    cursor: pointer;
+  }
+  .agent-docs-status {
+    color: #bcbcc3;
+  }
+</style>

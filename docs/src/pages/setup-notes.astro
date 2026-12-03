@@ -1,0 +1,56 @@
+---
+import Docs from '../layouts/Docs.astro';
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+---
+
+<Docs page="Setup notes" markdown="setup-notes.md">
+  <a class="back-link" href={`${base}/#installation`}>← Back to installation</a>
+  <h1>Setup notes</h1>
+
+  <section id="vue">
+    <h2>Vue</h2>
+    <p>
+      Tell Vue’s <a href="https://vuejs.org/guide/extras/web-components.html#skipping-component-resolution">template compiler</a>
+      to treat <code>&lt;offscreen-webgl&gt;</code> as a custom element with
+      <code>{"isCustomElement: (tag) => tag === 'offscreen-webgl'"}</code>.
+      In a Vite project, set it in the Vue plugin’s <code>template.compilerOptions</code>.
+    </p>
+  </section>
+
+  <section id="vanilla">
+    <h2>Vanilla HTML</h2>
+    <p>
+      Use the <a href={`${base}/#quick-start`}>Vanilla example</a> as <code>index.html</code> in a Vite project.
+      Vite resolves the package import and bundles the worker.
+    </p>
+    <p>
+      With a plain HTTP server, copy <code>index.es.js</code> and <code>worker.js</code> from the core package’s
+      <code>dist</code> directory next to <code>index.html</code>, then change the import to <code>./index.es.js</code>.
+    </p>
+  </section>
+
+  <section id="shader-urls">
+    <h2>Loading shaders by URL</h2>
+    <p>
+      Set <code>fragmentShaderURL</code> to load a shader from a file. A path beginning with <code>/</code>
+      resolves from the site origin. Include the base path if your site is deployed under a subdirectory.
+      Changing the shader source or its URL rebuilds the pipeline in place.
+    </p>
+  </section>
+</Docs>
+
+<style>
+  .back-link {
+    color: #bcbcc3;
+    font-size: 15px;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  h1 {
+    font-size: clamp(32px, 4.5vw, 52px);
+  }
+  section {
+    margin-top: 42px;
+  }
+</style>

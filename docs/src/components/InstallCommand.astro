@@ -1,0 +1,97 @@
+---
+import { Code } from 'astro:components';
+import { Check, Clipboard } from 'lucide-react';
+
+const { label, command } = Astro.props;
+---
+
+<div class="install-command-box">
+  <Code code={command} lang="bash" theme="github-dark" />
+  <button
+    type="button"
+    class="install-copy"
+    aria-label={`Copy install command for ${label}`}
+    title="Copy command"
+    data-copy-command={command}
+    data-agent-docs-exclude
+    hidden
+  >
+    <span class="copy-icon"><Clipboard size={16} aria-hidden="true" /></span>
+    <span class="copied-icon"><Check size={16} aria-hidden="true" /></span>
+  </button>
+  <span class="install-copy-status" role="status" data-agent-docs-exclude></span>
+</div>
+
+<script>
+  import copy from 'copy-text-to-clipboard';
+
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy-command]')) {
+    const status = button.parentElement?.querySelector('.install-copy-status');
+    button.hidden = false;
+    button.addEventListener('click', async () => {
+      const command = button.dataset.copyCommand;
+      if (!command || !status) return;
+
+      let copied = false;
+      try {
+        if (navigator.clipboard) {
+          await navigator.clipboard.writeText(command);
+          copied = true;
+        }
+      } catch {
+        // Try the clipboard library when native clipboard access is blocked.
+      }
+      if (!copied) copied = copy(command);
+
+      button.dataset.copied = String(copied);
+      button.title = copied ? 'Command copied' : 'Unable to copy. Select and copy the command manually.';
+      status.textContent = copied ? 'Install command copied.' : 'Unable to copy. Select and copy the command manually.';
+    });
+  }
+</script>
+
+<style>
+  .install-command-box {
+    display: flex;
+    align-items: center;
+    border: 1px solid #343439;
+    border-radius: 4px;
+    background: #141416;
+  }
+  .install-command-box :global(pre) {
+    min-width: 0;
+    flex: 1;
+    margin: 0;
+    padding: 12px;
+    border: 0;
+  }
+  .install-copy {
+    flex: none;
+    margin: 0 8px;
+    padding: 6px;
+    border: 1px solid #44444a;
+    border-radius: 4px;
+    background: #141416;
+    color: #ededed;
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .install-copy span {
+    display: flex;
+  }
+  .install-copy:not([data-copied='true']) .copied-icon,
+  .install-copy[data-copied='true'] .copy-icon {
+    display: none;
+  }
+  .install-copy:hover {
+    border-color: #a0a0a8;
+  }
+  .install-copy-status {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+</style>

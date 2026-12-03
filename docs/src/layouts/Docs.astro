@@ -5,7 +5,7 @@ import '../styles/site.css';
 import HeaderWave from '../components/HeaderWave.jsx';
 import { siGithub } from 'simple-icons';
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
-const { page = 'Documentation' } = Astro.props;
+const { page = 'Documentation', markdown = page === 'Documentation' ? 'index.md' : undefined } = Astro.props;
 const isDocs = page === 'Documentation';
 ---
 <!doctype html>
@@ -15,6 +15,7 @@ const isDocs = page === 'Documentation';
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E%E2%97%88%3C/text%3E%3C/svg%3E" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content="Documentation for framework-agnostic WebGL shader rendering with an offscreen worker." />
+    {markdown && <link rel="alternate" type="text/markdown" href={`${base}/${markdown}`} />}
     <title>offscreen-webgl — {page}</title>
   </head>
   <body>

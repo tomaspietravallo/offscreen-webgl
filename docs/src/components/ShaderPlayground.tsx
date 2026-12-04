@@ -1,25 +1,8 @@
-import { glsl } from 'codemirror-lang-glsl';
-import { EditorView } from '@codemirror/view';
-import { tags } from '@lezer/highlight';
-import { draculaInit } from '@uiw/codemirror-theme-dracula';
-import CodeMirror from '@uiw/react-codemirror';
 import { useEffect, useState } from 'react';
 import type { OffscreenWebGLError } from '@offscreen-webgl/core';
 import { OffscreenWebGL } from '../../../packages/react/src';
 import { examples, type ShaderExample } from '../shaders/examples.ts';
-
-const editorTheme = draculaInit({
-	settings: { background: '#09090a', gutterBackground: '#09090a', gutterForeground: '#a0a0a8' },
-	styles: [
-		{ tag: tags.typeName, color: '#8be9fd' },
-		{ tag: tags.number, color: '#bd93f9' },
-		{ tag: tags.function(tags.variableName), color: '#f1fa8c' },
-	],
-});
-const editorExtensions = [
-	glsl(),
-	EditorView.contentAttributes.of({ 'aria-labelledby': 'fragment-source-label', spellcheck: 'false', autocapitalize: 'off' }),
-];
+import GlslEditor from './GlslEditor.tsx';
 
 export default function ShaderPlayground() {
 	const [example, setExample] = useState(() => {
@@ -71,17 +54,13 @@ export default function ShaderPlayground() {
 			</div>
 			<div className="shader-panels">
 				<div className="shader-panel">
-					<div className="shader-panel-heading" id="fragment-source-label">
-						Fragment shader · GLSL
-					</div>
-					<CodeMirror
+					<div className="shader-panel-heading">Fragment shader · GLSL</div>
+					<GlslEditor
 						className="shader-editor"
-						value={source}
+						source={source}
 						onChange={setSource}
-						extensions={editorExtensions}
-						theme={editorTheme}
+						label="Fragment shader · GLSL"
 						height="100%"
-						indentWithTab={false}
 					/>
 				</div>
 				<div className="shader-panel">

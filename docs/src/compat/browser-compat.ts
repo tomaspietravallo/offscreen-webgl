@@ -17,6 +17,8 @@ export const features = [
 	['WebGL', 'https://caniuse.com/webgl'],
 	['Web Workers', 'https://caniuse.com/webworkers'],
 	['ResizeObserver', 'https://caniuse.com/resizeobserver'],
+	['queueMicrotask', 'https://caniuse.com/mdn-api_queuemicrotask'],
+	['Object.fromEntries', 'https://caniuse.com/mdn-javascript_builtins_object_fromentries'],
 ] as const;
 
 export function buildCompatibility(versions = browserslist(query)) {

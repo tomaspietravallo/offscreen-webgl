@@ -3,6 +3,13 @@ import CodeTabs from './CodeTabs.astro';
 import { install } from '../examples/code-examples.ts';
 ---
 
-{install.map(({ id, heading, examples }) => (
+{install.slice(0, 2).map(({ id, heading, examples }) => (
   <CodeTabs {id} {heading} label={`Package manager for ${heading}`} {examples} />
 ))}
+
+<details>
+  <summary>Vue, Angular, Svelte, and Solid</summary>
+  {install.slice(2).map(({ id, heading, examples }) => (
+    <CodeTabs {id} {heading} label={`Package manager for ${heading}`} {examples} />
+  ))}
+</details>

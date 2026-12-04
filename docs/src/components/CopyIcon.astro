@@ -1,0 +1,24 @@
+---
+import { Check, Clipboard } from 'lucide-react';
+---
+
+<span class="copy-icon" data-copy-icon><Clipboard size={16} aria-hidden="true" /></span>
+<span class="copied-icon" data-copied-icon hidden><Check size={16} aria-hidden="true" /></span>
+
+<style>
+  span:not([hidden]) {
+    display: flex;
+  }
+  .copied-icon:not([hidden]) {
+    animation: show-copy-check 220ms ease-out;
+  }
+  @keyframes show-copy-check {
+    from { opacity: 0; transform: scale(0.65); }
+    to { opacity: 1; transform: scale(1); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .copied-icon:not([hidden]) {
+      animation: none;
+    }
+  }
+</style>

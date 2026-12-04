@@ -19,9 +19,17 @@ assert.match(markdown, /StrictMode’s development/);
 assert.match(markdown, /^## Quick start$/m);
 assert.ok(markdown.includes('number \\| boolean \\| array'), 'Markdown must escape pipes inside table cells');
 assert.match(markdown, /Browser compatibility guidance/);
+for (const feature of ['queueMicrotask', 'Object.fromEntries']) {
+	assert.ok(html.includes(`>${feature}</a>`), `Browser feature list must include ${feature}`);
+	assert.ok(markdown.includes(`[${feature}](`), `Markdown feature list must include ${feature}`);
+}
 assert.doesNotMatch(markdown, /Copy agent prompt|\.agent-docs-status|<astro-island/);
 const exampleGroups = { quickStart, uniforms, streaming, animation, multipass, errors };
-for (const [group, examples] of Object.entries(exampleGroups)) {
+assert.equal([...html.matchAll(/class="live-example"/g)].length, Object.keys(exampleGroups).length);
+assert.equal([...html.matchAll(/data-inline-editor=/g)].length, Object.values(exampleGroups).flatMap(({ examples }) => examples).length);
+assert.doesNotMatch(markdown, /Reset example GLSL/);
+assert.doesNotMatch(markdown, /Copy (React|Vue|Angular|Svelte|Solid|Vanilla) example/);
+for (const [group, { examples }] of Object.entries(exampleGroups)) {
 	for (const { label, lang, code } of examples) {
 		const block = [`**${label}**`, '', '```' + lang, code, '```'].join('\n');
 		assert.ok(markdown.includes(block), `Markdown is missing the ${label} example for ${group}`);

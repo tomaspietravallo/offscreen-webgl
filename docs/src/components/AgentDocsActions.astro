@@ -1,5 +1,5 @@
 ---
-import { Clipboard } from 'lucide-react';
+import CopyIcon from './CopyIcon.astro';
 
 const markdownPath = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/index.md`;
 const markdownUrl = new URL(markdownPath, Astro.site);
@@ -8,7 +8,7 @@ const prompt = `Read the offscreen-webgl documentation at ${markdownUrl.href} an
 
 <div class="agent-docs-actions" data-agent-docs-exclude>
   <button type="button" class="button secondary" data-agent-prompt={prompt}>
-    <Clipboard className="icon" aria-hidden="true" />
+    <CopyIcon />
     Copy agent prompt
   </button>
   <a href={markdownPath}>View as Markdown</a>
@@ -16,17 +16,19 @@ const prompt = `Read the offscreen-webgl documentation at ${markdownUrl.href} an
 </div>
 
 <script>
+  import { createCopyFeedback } from './copy-feedback.ts';
+
   const button = document.querySelector<HTMLButtonElement>('[data-agent-prompt]');
-  const status = document.querySelector('.agent-docs-status');
+  const status = document.querySelector<HTMLElement>('.agent-docs-status');
 
   if (button && status) {
+    const feedback = createCopyFeedback(button, status);
     button.addEventListener('click', async () => {
-      status.textContent = '';
       try {
         await navigator.clipboard.writeText(button.dataset.agentPrompt ?? '');
-        status.textContent = 'Prompt copied.';
+        feedback(true, 'Agent prompt copied.');
       } catch {
-        status.textContent = 'Clipboard unavailable. You can still open the Markdown docs.';
+        feedback(false, 'Clipboard unavailable. You can still open the Markdown docs.');
       }
     });
   }
@@ -49,5 +51,13 @@ const prompt = `Read the offscreen-webgl documentation at ${markdownUrl.href} an
   }
   .agent-docs-status {
     color: #bcbcc3;
+  }
+  .agent-docs-status[data-copied='true'],
+  .agent-docs-status:empty {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 </style>

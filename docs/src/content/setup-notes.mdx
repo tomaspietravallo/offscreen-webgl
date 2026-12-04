@@ -2,7 +2,11 @@
 
 ## Vue
 
-Tell Vue’s [template compiler](https://vuejs.org/guide/extras/web-components.html#skipping-component-resolution) to treat `<offscreen-webgl>` as a custom element with `isCustomElement: (tag) => tag === 'offscreen-webgl'`. In a Vite project, set it in the Vue plugin’s `template.compilerOptions`.
+When using the raw custom element with the core package, tell Vue’s [template compiler](https://vuejs.org/guide/extras/web-components.html#skipping-component-resolution) to treat `<offscreen-webgl>` as a custom element with `isCustomElement: (tag) => tag === 'offscreen-webgl'`. In a Vite project, set it in the Vue plugin’s `template.compilerOptions`.
+
+## Angular
+
+The Angular application builder keeps the core worker URL relative to the application bundle. Add the core’s `worker.js` to your build assets using the [Angular adapter guide](https://github.com/tomaspietravallo/offscreen-webgl/tree/main/packages/angular#readme). With pnpm’s default layout, install `@offscreen-webgl/core` as a direct dependency so that asset path is available.
 
 ## Solid
 

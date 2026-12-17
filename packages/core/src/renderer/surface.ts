@@ -45,7 +45,11 @@ export function fitSize(current: Size, demands: Iterable<SurfaceDemand>): Size |
 }
 
 export function createSurface(canvas: SurfaceCanvas, { webgl2 = false }: { webgl2?: boolean } = {}): Result<Surface, OffscreenWebGLError> {
-	const gl = (canvas as HTMLCanvasElement).getContext(webgl2 ? 'webgl2' : 'webgl') as GL | null;
+	const gl = (canvas as HTMLCanvasElement).getContext(webgl2 ? 'webgl2' : 'webgl', {
+		antialias: false,
+		depth: false,
+		stencil: false,
+	}) as GL | null;
 	if (!gl)
 		return err(
 			new OffscreenWebGLError(

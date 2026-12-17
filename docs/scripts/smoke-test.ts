@@ -49,4 +49,7 @@ for (const { label } of quickStart.examples) {
 		}
 	}
 }
+const gallery = await readFile('dist/gallery/index.html', 'utf8');
+assert.match(gallery, /class="shader-thumbnail-placeholder"/, 'Gallery must include placeholders for visible hydration');
+assert.doesNotMatch(gallery, /<offscreen-webgl[\s>]/i, 'Gallery shaders must mount only after hydration');
 console.log(`Documentation smoke test passed (${assets.length} assets).`);

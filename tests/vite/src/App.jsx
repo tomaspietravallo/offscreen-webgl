@@ -1,4 +1,5 @@
 import './App.css';
+import shader from './image.glsl';
 import { OffscreenWebGL } from '../../../packages/react/src';
 import { useEffect, useState } from 'react';
 
@@ -82,6 +83,7 @@ function App() {
 			>
 				<h1>Testing / Development environment</h1>
 				<div className="shader-grid">
+					<OffscreenWebGLContainer fragmentShader={shader} />
 					<OffscreenWebGLContainer fragmentShaderURL={'default.glsl'} isolate={false} />
 					<OffscreenWebGLContainer fragmentShaderURL={'default-blue-1.glsl'} isolate={true} />
 					<SplitShaderURL url={'moving-circle.glsl'} isolate={true} />

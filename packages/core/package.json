@@ -18,7 +18,29 @@
 			"require": "./dist/index.cjs"
 		},
 		"./worker.js": "./dist/worker.js",
-		"./package.json": "./package.json"
+		"./package.json": "./package.json",
+		"./vite": {
+			"types": "./plugins/vite.d.ts",
+			"default": "./plugins/vite.js"
+		},
+		"./vite/client": {
+			"types": "./plugins/client.d.ts"
+		},
+		"./rollup": {
+			"types": "./plugins/rollup.d.ts",
+			"default": "./plugins/rollup.js"
+		},
+		"./rolldown": {
+			"types": "./plugins/rolldown.d.ts",
+			"default": "./plugins/rollup.js"
+		},
+		"./esbuild": {
+			"types": "./plugins/esbuild.d.ts",
+			"default": "./plugins/esbuild.js"
+		},
+		"./client": {
+			"types": "./plugins/client.d.ts"
+		}
 	},
 	"main": "./dist/index.cjs",
 	"module": "./dist/index.es.js",
@@ -26,7 +48,8 @@
 	"sideEffects": false,
 	"type": "module",
 	"files": [
-		"dist"
+		"dist",
+		"plugins"
 	],
 	"scripts": {
 		"build": "vite build",

@@ -1,5 +1,94 @@
 # Setup notes
 
+## GLSL files and bundlers
+
+Install `@offscreen-webgl/core` directly and import shaders as strings. The following setups serve or emit the rendering worker automatically when you bundle the core's ES module entry. Deploy the whole output directory, including generated assets.
+
+For TypeScript, add this line to an ambient declaration file such as `env.d.ts`.
+
+```ts
+/// <reference types="@offscreen-webgl/core/client" />
+```
+
+### Vite
+
+Add `offscreenWebGL()` to the `plugins` array in your Vite config, alongside any framework plugin.
+
+```ts
+import { offscreenWebGL } from '@offscreen-webgl/core/vite';
+import { defineConfig } from 'vite';
+
+export default defineConfig({ plugins: [offscreenWebGL()] });
+```
+
+The plugin keeps the core out of dependency pre-bundling so Vite can serve its worker during development. Vite bundles the worker for production. Vite still handles `?raw` and `?url` imports.
+
+With your framework's Vite plugin, shader edits propagate to the importing component. For a plain custom element, accept the shader dependency and assign the new source to the existing element.
+
+```js
+import shader from './shader.glsl';
+
+element.fragmentShader = shader;
+import.meta.hot?.accept('./shader.glsl', (updated) => {
+	element.fragmentShader = updated.default;
+});
+```
+
+### Webpack 5
+
+Add `{ test: /\.glsl$/i, type: 'asset/source' }` to `module.rules`. Webpack loads the shader as a string and bundles the worker automatically. With HMR enabled in webpack-dev-server, you can accept shader edits directly. [Webpack asset modules](https://webpack.js.org/guides/asset-modules/) · [Webpack HMR API](https://webpack.js.org/api/hot-module-replacement/)
+
+```js
+import shader from './shader.glsl';
+
+element.fragmentShader = shader;
+import.meta.webpackHot?.accept('./shader.glsl', () => {
+	element.fragmentShader = shader;
+});
+```
+
+### Rollup
+
+Add the plugin alongside your package resolver. It emits the worker using Rollup's asset naming rules and resolves its URL relative to the generated chunk.
+
+```js
+import { nodeResolve } from '@rollup/plugin-node-resolve';
+import { offscreenWebGL } from '@offscreen-webgl/core/rollup';
+
+export default {
+	input: 'src/main.js',
+	output: { dir: 'dist', format: 'es' },
+	plugins: [nodeResolve({ browser: true }), offscreenWebGL()],
+};
+```
+
+Use [Rollup watch mode](https://rollupjs.org/command-line-interface/#watch) to rebuild on shader edits. Add a live-reload server to refresh the page.
+
+### Oxc and Rolldown
+
+For Vite with Oxc and Rolldown, follow the [Vite setup](#vite). For standalone Rolldown, use the same config as Rollup with `import { offscreenWebGL } from '@offscreen-webgl/core/rolldown'` and `plugins: [offscreenWebGL()]`. Rolldown resolves packages itself. The standalone [Oxc transformer](https://oxc.rs/docs/guide/usage/transformer) leaves assets and hot reload to the bundler or dev server.
+
+### esbuild
+
+Use the JavaScript API with an output directory or file. The plugin loads shaders as text and emits the worker through esbuild's file loader.
+
+```js
+import { build } from 'esbuild';
+import { offscreenWebGL } from '@offscreen-webgl/core/esbuild';
+
+await build({
+	entryPoints: ['src/main.js'],
+	bundle: true,
+	format: 'esm',
+	outdir: 'dist',
+	plugins: [offscreenWebGL()],
+});
+```
+
+### Other bundlers
+
+Bundlers that recognize `new Worker(new URL(..., import.meta.url))`, including Parcel, can bundle the worker directly. Configure a text loader for `.glsl` files. If your build leaves the worker URL unchanged, serve `@offscreen-webgl/core/worker.js` beside the JavaScript chunk that launches it, or supply `createWorker: () => new Worker(url, { type: 'module' })` to `createRuntime()`.
+
 ## Vue
 
 When using the raw custom element with the core package, tell Vue’s [template compiler](https://vuejs.org/guide/extras/web-components.html#skipping-component-resolution) to treat `<offscreen-webgl>` as a custom element with `isCustomElement: (tag) => tag === 'offscreen-webgl'`. In a Vite project, set it in the Vue plugin’s `template.compilerOptions`.

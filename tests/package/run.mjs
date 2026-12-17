@@ -25,13 +25,23 @@ const expected = [
 const STRICT_CSP = "script-src 'self'; worker-src 'self'";
 
 const cases = {
+	bundlers: async () => {
+		const target = resolve(root, 'tests/package/bundlers');
+		execFileSync('npm', ['install', '--no-package-lock'], { cwd: target, stdio: 'inherit' });
+		await install(['core'], target);
+		const { checkBundlers } = await import('./bundlers/run.mjs');
+		await checkBundlers(checkPage);
+	},
 	'client-esm': async () => {
-		// Pre-bundling moves the core away from its worker.js, so Vite apps exclude it (see the README).
+		const { offscreenWebGL } = await import(
+			pathToFileURL(createRequire(join(fixture, 'package.json')).resolve('@offscreen-webgl/core/vite')).href
+		);
 		const dev = await createServer({
 			root: fixture,
 			cacheDir,
 			logLevel: 'error',
-			optimizeDeps: { force: true, exclude: ['@offscreen-webgl/core'] },
+			plugins: [offscreenWebGL()],
+			optimizeDeps: { force: true },
 			server: { port: 0 },
 		});
 		await dev.listen();
@@ -51,7 +61,7 @@ const cases = {
 		const nodeEnv = process.env.NODE_ENV;
 		process.env.NODE_ENV = 'production';
 		try {
-			await build({ root: fixture, cacheDir, logLevel: 'error', build: { outDir, emptyOutDir: true } });
+			await build({ plugins: [offscreenWebGL()], root: fixture, cacheDir, logLevel: 'error', build: { outDir, emptyOutDir: true } });
 		} finally {
 			process.env.NODE_ENV = nodeEnv;
 		}

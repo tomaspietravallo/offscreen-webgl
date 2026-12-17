@@ -8,23 +8,23 @@ import BrowserCompatibility from '../components/BrowserCompatibility.astro';
 import CodeTabs from '../components/CodeTabs.astro';
 import InstallCommands from '../components/InstallCommands.astro';
 import ReleaseVersions from '../components/ReleaseVersions.astro';
-import { quickStart, uniforms, streaming, animation, multipass, errors } from '../examples/code-examples.ts';
+import { quickStart, uniforms, streaming, animation, multipass, groupedMultipass, errors } from '../examples/code-examples.ts';
 
 ## Overview
 
 Each component creates a canvas in the DOM. Each canvas is transferred to a shared worker, which renders the shaders using one WebGL context on an `OffscreenCanvas` and presents frames to the component canvases without involving the main thread. Each component has its own shaders, uniforms, frame rate, and buffers.
 
 - The worker render loop leaves the main thread free for your interface.
-- Use the custom element with any framework or the optional React wrapper.
+- Use the custom element in plain HTML or use the adapter for your framework.
 - Multiple canvases share one WebGL context, with frame transfer and memory costs.
 
 ## Installation
 
-Install the React wrapper for React, or the dependency-free custom element for Vue, Svelte, Solid, and plain HTML. Run the command for your stack.
+Install the adapter for your framework, or use the dependency-free custom element for plain HTML.
 
 <InstallCommands />
 
-The package is in beta and its API may change. The browser must support Web Workers, OffscreenCanvas, and WebGL.
+The package is in beta and its API may change. See the [browser compatibility guidance](#browser-compatibility) for required features.
 
 [Setup notes](./setup-notes/)
 
@@ -32,9 +32,9 @@ The package is in beta and its API may change. The browser must support Web Work
 
 <AgentDocsActions />
 
-Give the component a sized parent and a GLSL fragment shader. The canvas fills its parent.
+Give the component a sized parent and a GLSL fragment shader. The canvas fills its parent. <span data-agent-docs-exclude>Edit the shader string directly in any framework tab to update the preview.</span>
 
-<CodeTabs id="quickStart-code" label="Quick start framework" examples={quickStart} />
+<CodeTabs id="quickStart-code" label="Quick start framework" examples={quickStart.examples} preview={quickStart.preview} />
 
 ## Props reference
 
@@ -65,7 +65,7 @@ StrictMode's development remount reuses the same worker state instead of compili
 
 Pass uniforms as top-level props in React or through the custom element’s `uniforms` property. In React, with TypeScript 5.4 or later, for a literal shader string, TypeScript infers names and checks values without a helper. For example, a two-item `u_color` tuple or a prop named `u_colour` is a type error for the shader below. Uniforms are optional; vector values must be tuples of the corresponding length. The component manages `u_resolution` in canvas pixels and updates it on resize.
 
-<CodeTabs id="uniforms-code" label="Uniforms framework" examples={uniforms} />
+<CodeTabs id="uniforms-code" label="Uniforms framework" examples={uniforms.examples} preview={uniforms.preview} />
 
 The renderer uploads each uniform with the call that matches its declared type, so every non-sampler type works:
 
@@ -83,9 +83,9 @@ Inference supports all of these types, optional precision qualifiers, comma-sepa
 
 ### Streaming mouse and scroll input
 
-Create a stable stream for values that change frequently. Its initial values define the uniform names and scalar/vector shapes; `set` changes one value and `update` changes several together. These calls do not need a framework render.
+Create a stable stream for values that change frequently. Its initial values define the uniform names and scalar/vector shapes; `set` changes one value and `update` changes several together. These calls do not need a framework render. <span data-agent-docs-exclude>Move the pointer over the preview to steer the glow. Scroll the page to change its radius.</span>
 
-<CodeTabs id="streaming-code" label="Uniform streaming framework" examples={streaming} />
+<CodeTabs id="streaming-code" label="Uniform streaming framework" examples={streaming.examples} preview={streaming.preview} />
 
 Use `stream.set('u_scroll', progress)` for normalized scroll progress, or `stream.update({ u_mouse: [x, y], u_scroll: progress })` to publish a complete update. Updates with unchanged values are ignored. Stream values accept numbers, booleans (stored as 0 or 1) and non-empty arrays, so vectors, matrices and uniform arrays can be streamed, as arrays or typed arrays such as `Float32Array`. Names and vector lengths are typed from the initial values, so `set` and `update` reject unknown names and wrong shapes at compile time, and throw at runtime. The renderer supplies `u_resolution`, `u_time` and `u_frame` directly. Use a new stream to change the layout. Stream layouts are not checked against the shader source.
 
@@ -114,19 +114,40 @@ Declare the uniforms your shader uses. The renderer discovers them in each linke
 
 An active automatic `u_time` or `u_frame` drives repaints at `refreshRate`. All three uniforms are reserved for the renderer. A shader that uses only `u_resolution` repaints on demand.
 
-<CodeTabs id="animation-code" label="Animation framework" examples={animation} />
+<CodeTabs id="animation-code" label="Animation framework" examples={animation.examples} preview={animation.preview} />
 
 ## Multi-pass rendering
 
-Pass nested arrays to `fragmentShader` or `fragmentShaderURL` to configure shader groups. Shaders within a group ping-pong through framebuffer objects; the final group renders to the canvas. A custom vertex shader is shared by all passes; without one, each pass gets the built-in vertex shader for its GLSL version. The previous pass is available as `uniform sampler2D u_buffer0` (`texture2D` in GLSL ES 1.00, `texture` in ES 3.00).
+Pass nested arrays to `fragmentShader` or `fragmentShaderURL`. Passes run in order. After the first pass, each pass can read the previous pass through `uniform sampler2D u_buffer0`. Use `texture2D` in GLSL ES 1.00 or `texture` in ES 3.00. A custom vertex shader is shared by all passes. By default, each pass gets the built-in vertex shader for its GLSL version.
 
-<CodeTabs id="multipass-code" label="Multi-pass rendering framework" examples={multipass} />
+### Two passes in separate groups
+
+Use one shader per group with `[[shapePass], [tintPass]]`. The first pass draws a grayscale mask into a texture. The second reads that texture, turns the discs blue, and writes to the canvas.
+
+<CodeTabs id="multipass-code" label="Two-pass rendering framework" examples={multipass.examples} preview={multipass.preview} />
+
+### Feedback across frames
+
+The orbiting dot leaves a trail because this pipeline starts each frame with the image it saved on the previous frame. The shaders run in this order:
+
+1. `fadeTrail` reads the previous frame’s trail from buffer A through `u_buffer0`, dims it, and writes it into buffer B.
+2. `addDot` reads buffer B, adds the dot at its current position, and writes back into buffer A.
+3. `tintPass` reads buffer A and draws the colored trail to the canvas. Buffer A keeps the updated trail for the next frame.
+
+The two intermediate passes swap which framebuffer they read and write. Try changing `0.035` in `fadeTrail` to `1.0` to erase the old trail on each frame, or lower it to keep the trail longer. Resizing the canvas resets the buffers.
+
+<CodeTabs
+	id="grouped-multipass-code"
+	label="Feedback rendering framework"
+	examples={groupedMultipass.examples}
+	preview={groupedMultipass.preview}
+/>
 
 ## Errors
 
 Use React’s `onError` prop or listen for the custom element’s cancelable `error` event. The event’s `detail` is an `OffscreenWebGLError` instance. The canvas also gets `data-error="true"`. Without `onError`, each distinct error is logged to the console once outside production builds.
 
-<CodeTabs id="errors-code" label="Error handling framework" examples={errors} />
+<CodeTabs id="errors-code" label="Error handling framework" examples={errors.examples} preview={errors.preview} />
 
 `kind` says where the error came from: `compile`, `link`, `fetch`, `context-lost`, `worker`, `unsupported`, `invalid-input`, `invalid-state` or `cleanup`. Compile and link errors include the browser's shader info log unchanged in the message, prefixed with the stage and, for multi-pass shaders, the zero-based group and pass. When the failure started as a thrown error, such as a failed `fetch`, that original error is kept as `cause`.
 
@@ -149,4 +170,4 @@ Releases follow [Semantic Versioning](https://semver.org/). The npm `latest` tag
 
 <ReleaseVersions />
 
-Browse the [npm version history](https://www.npmjs.com/package/@offscreen-webgl/react?activeTab=versions) and [GitHub releases](https://github.com/tomaspietravallo/offscreen-webgl/releases) for more details.
+Browse the [npm version history](https://www.npmjs.com/package/@offscreen-webgl/core?activeTab=versions) and [GitHub releases](https://github.com/tomaspietravallo/offscreen-webgl/releases) for more details.

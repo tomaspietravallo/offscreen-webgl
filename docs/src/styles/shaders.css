@@ -112,9 +112,12 @@
 	background: #09090a;
 	position: relative;
 }
+.shader-thumbnail-placeholder,
 .shader-thumbnail-fallback {
 	position: absolute;
 	inset: 0;
+}
+.shader-thumbnail-fallback {
 	display: grid;
 	place-items: center;
 	color: #bcbcc3;

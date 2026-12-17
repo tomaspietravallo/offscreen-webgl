@@ -21,6 +21,7 @@ const { page = 'Documentation', navigation, markdown = page === 'Documentation' 
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content="Documentation for framework-agnostic WebGL shader rendering with an offscreen worker." />
     {markdown && <link rel="alternate" type="text/markdown" href={`${base}/${markdown}`} />}
+    <link rel="describedby" href={`${base}/llms.txt`} />
     <title>offscreen-webgl — {page}</title>
   </head>
   <body>

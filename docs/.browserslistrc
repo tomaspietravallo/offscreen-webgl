@@ -1,1 +1,2 @@
-fully supports offscreencanvas and fully supports webgl and fully supports webworkers and fully supports resizeobserver and not unreleased versions
+# Minimum versions for queueMicrotask and Object.fromEntries, which have no Browserslist feature selectors.
+fully supports offscreencanvas and fully supports webgl and fully supports webworkers and fully supports resizeobserver and not unreleased versions and not chrome < 73 and not samsung < 11.1

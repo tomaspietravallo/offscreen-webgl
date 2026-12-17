@@ -1,8 +1,33 @@
 ---
 import CodeTabs from './CodeTabs.astro';
+import TabList from './TabList.astro';
 import { install } from '../examples/code-examples.ts';
+
+const id = 'install-framework';
 ---
 
-{install.map(({ id, heading, examples }) => (
-  <CodeTabs {id} {heading} label={`Package manager for ${heading}`} {examples} />
-))}
+<code-tabs class="install-framework-tabs" data-tab-preference="framework">
+  <TabList {id} label="Installation framework" items={install.map(({ heading }) => ({ label: heading }))} />
+  {install.map(({ id: groupId, heading, examples }, index) => (
+    <div id={`${id}-panel-${index}`} data-install-framework={heading}>
+      <p class="framework-caption"><strong>{heading}</strong></p>
+      <CodeTabs id={groupId} {heading} label={`Package manager for ${heading}`} {examples} />
+    </div>
+  ))}
+</code-tabs>
+
+<style>
+  .install-framework-tabs {
+    display: block;
+    margin: 25px 0;
+  }
+  .install-framework-tabs[data-ready] > div:not([hidden]) {
+    padding: 6px 8px 8px;
+    border: 1px solid #343439;
+    border-radius: 0 0 4px 4px;
+    background: #141416;
+  }
+  .install-framework-tabs[data-ready] .framework-caption {
+    display: none;
+  }
+</style>

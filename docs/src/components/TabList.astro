@@ -1,0 +1,171 @@
+---
+interface Props {
+  id: string;
+  label: string;
+  items: readonly { label: string }[];
+  compact?: boolean;
+}
+
+const { id, label, items, compact } = Astro.props;
+---
+
+<div class:list={['code-tab-list', { compact }]} role="tablist" aria-label={label} data-agent-docs-exclude hidden>
+  {items.map(({ label: item }, index) => (
+    <button
+      type="button"
+      role="tab"
+      id={`${id}-tab-${index}`}
+      aria-controls={`${id}-panel-${index}`}
+      aria-selected={index === 0 ? 'true' : 'false'}
+      tabindex={index === 0 ? 0 : -1}
+      data-tab-value={item}
+    >{item}</button>
+  ))}
+</div>
+
+<script>
+  const preferences = new Map<string, string>();
+
+  function preferenceFor(key: string) {
+    try {
+      return preferences.get(key) ?? localStorage.getItem(`offscreen-webgl:${key}`);
+    } catch {
+      return preferences.get(key);
+    }
+  }
+
+  class CodeTabs extends HTMLElement {
+    connectedCallback() {
+      const tablist = this.querySelector<HTMLElement>('[role="tablist"]');
+      if (!tablist || !tablist.hidden) return;
+
+      const tabs = Array.from(tablist.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+      const panels = tabs.map((tab) => document.getElementById(tab.getAttribute('aria-controls') ?? ''));
+      if (tabs.length === 0 || !panels.every((panel): panel is HTMLElement => panel instanceof HTMLElement)) return;
+      const key = this.dataset.tabPreference;
+      let activeIndex = -1;
+
+      const activate = (selected: number) => {
+        if (activeIndex === selected) return;
+        activeIndex = selected;
+        tabs.forEach((tab, index) => {
+          const active = index === selected;
+          tab.setAttribute('aria-selected', String(active));
+          tab.tabIndex = active ? 0 : -1;
+          panels[index].hidden = !active;
+        });
+        const tab = tabs[selected];
+        if (tab.offsetLeft < tablist.scrollLeft) {
+          tablist.scrollLeft = tab.offsetLeft;
+        } else if (tab.offsetLeft + tab.offsetWidth > tablist.scrollLeft + tablist.clientWidth) {
+          tablist.scrollLeft = tab.offsetLeft + tab.offsetWidth - tablist.clientWidth;
+        }
+        this.dispatchEvent(new Event('example-tab-change'));
+      };
+
+      this.addEventListener('docs-tab-preference', () => {
+        if (!key) return;
+        const selected = tabs.findIndex((tab) => tab.dataset.tabValue === preferenceFor(key));
+        if (selected >= 0) activate(selected);
+      });
+
+      const choose = (index: number) => {
+        const value = tabs[index].dataset.tabValue;
+        if (!key || !value) {
+          activate(index);
+          return;
+        }
+        preferences.set(key, value);
+        try {
+          localStorage.setItem(`offscreen-webgl:${key}`, value);
+        } catch {
+          // The current page can still share the preference when storage is unavailable.
+        }
+        for (const group of document.querySelectorAll('code-tabs')) {
+          if (group instanceof HTMLElement && group.dataset.tabPreference === key) {
+            group.dispatchEvent(new Event('docs-tab-preference'));
+          }
+        }
+      };
+
+      tabs.forEach((tab, index) => {
+        panels[index].setAttribute('role', 'tabpanel');
+        panels[index].setAttribute('aria-labelledby', tab.id);
+        panels[index].tabIndex = 0;
+        tab.addEventListener('click', () => choose(index));
+        tab.addEventListener('keydown', (event) => {
+          const last = tabs.length - 1;
+          let next: number;
+          switch (event.key) {
+            case 'ArrowLeft':
+              next = index === 0 ? last : index - 1;
+              break;
+            case 'ArrowRight':
+              next = index === last ? 0 : index + 1;
+              break;
+            case 'Home':
+              next = 0;
+              break;
+            case 'End':
+              next = last;
+              break;
+            default:
+              return;
+          }
+          event.preventDefault();
+          choose(next);
+          tabs[next].focus();
+        });
+      });
+
+      tablist.hidden = false;
+      this.dispatchEvent(new Event('docs-tab-preference'));
+      if (activeIndex === -1) activate(0);
+      this.dataset.ready = 'true';
+    }
+  }
+
+  customElements.define('code-tabs', CodeTabs);
+</script>
+
+<style>
+  .code-tab-list:not([hidden]) {
+    display: flex;
+    position: relative;
+    overflow-x: auto;
+    border: 1px solid #343439;
+    border-bottom: 0;
+    border-radius: 4px 4px 0 0;
+    background: #141416;
+  }
+  .code-tab-list button {
+    flex: none;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: #bcbcc3;
+    padding: 11px 14px;
+    font: inherit;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  .code-tab-list.compact {
+    border: 0;
+    background: transparent;
+    margin-bottom: 6px;
+  }
+  .code-tab-list.compact button {
+    padding: 6px 9px;
+    font-size: 13px;
+  }
+  .code-tab-list button:hover,
+  .code-tab-list button[aria-selected='true'] {
+    color: #f7f7f7;
+  }
+  .code-tab-list button[aria-selected='true'] {
+    border-bottom-color: #ededed;
+  }
+  .code-tab-list button:focus-visible {
+    outline-offset: -4px;
+  }
+</style>

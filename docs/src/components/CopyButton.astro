@@ -1,0 +1,83 @@
+---
+import { RotateCcw } from 'lucide-react';
+import CopyIcon from './CopyIcon.astro';
+
+interface Props {
+  label: string;
+  reset?: boolean;
+}
+
+const { label, reset } = Astro.props;
+---
+
+<div class="copy-control" data-agent-docs-exclude>
+  <button type="button" aria-label={label} title={label} data-copy-code hidden>
+    <CopyIcon />
+  </button>
+  {reset && (
+    <button type="button" data-reset-glsl aria-label="Reset example GLSL" title="Reset example GLSL" hidden>
+      <span><RotateCcw size={16} aria-hidden="true" /></span>
+    </button>
+  )}
+  <span class="copy-status" role="status"></span>
+</div>
+
+<script>
+  import copy from 'copy-text-to-clipboard';
+  import { createCopyFeedback } from './copy-feedback.ts';
+
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy-code]')) {
+    const control = button.parentElement;
+    const container = control?.parentElement;
+    const status = control?.querySelector<HTMLElement>('.copy-status');
+    if (!container || !status) continue;
+
+    const feedback = createCopyFeedback(button, status);
+    button.hidden = false;
+    button.addEventListener('click', async () => {
+      const code = container.querySelector('[data-copy-source]')?.textContent
+        ?? container.querySelector('pre code')?.textContent?.replace(/\n$/, '');
+      if (code === undefined) return;
+      let copied = false;
+      try {
+        if (navigator.clipboard) {
+          await navigator.clipboard.writeText(code);
+          copied = true;
+        }
+      } catch {
+        // Use the fallback when native clipboard access is blocked.
+      }
+      if (!copied) copied = copy(code);
+
+      feedback(copied, copied ? 'Copied to clipboard.' : 'Unable to copy. Select and copy the source manually.');
+    });
+  }
+</script>
+
+<style>
+  .copy-control {
+    display: flex;
+    gap: 6px;
+  }
+  .copy-control button {
+    padding: 6px;
+    border: 1px solid #44444a;
+    border-radius: 4px;
+    background: #141416;
+    color: #ededed;
+    cursor: pointer;
+  }
+  .copy-control button span:not([hidden]) {
+    display: flex;
+  }
+  .copy-control button:hover {
+    border-color: #a0a0a8;
+  }
+  .copy-status {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+</style>

@@ -19,5 +19,5 @@ const rows = buildCompatibility();
 <details>
   <summary>Selected browser features</summary>
   <ul>{features.map(([name, url]) => <li><a href={url}>{name}</a></li>)}</ul>
-  <p>Generated at release time with <a href="https://github.com/browserslist/browserslist">Browserslist</a> and its pinned Can I Use dataset. Broad feature categories do not capture every worker and WebGL interaction or JavaScript API used by the package.</p>
+  <p>Generated at build time with <a href="https://github.com/browserslist/browserslist">Browserslist</a> and its pinned Can I Use dataset. The table combines the feature query with explicit minimum versions for APIs outside that dataset.</p>
 </details>

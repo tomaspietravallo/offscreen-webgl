@@ -1,7 +1,7 @@
 import { readFile, access } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
-import { animation, errors, multipass, quickStart, streaming, uniforms } from '../src/examples/code-examples.ts';
+import { animation, errors, groupedMultipass, install, multipass, quickStart, streaming, uniforms } from '../src/examples/code-examples.ts';
 
 const html = await readFile('dist/index.html', 'utf8');
 assert.match(html, /<html[\s>]/i, 'Homepage must contain HTML');
@@ -15,26 +15,38 @@ for (const [, asset] of assets) await access(resolve('dist', asset));
 const [markdown, llmsIndex] = await Promise.all([readFile('dist/index.md', 'utf8'), readFile('dist/llms.txt', 'utf8')]);
 assert.match(html, /rel="alternate" type="text\/markdown" href="\/offscreen-webgl\/index\.md"/);
 assert.ok(markdown.startsWith('\uFEFF'), 'Markdown must declare UTF-8 even when served without a charset');
-assert.match(markdown, /StrictMode’s development/);
-assert.match(markdown, /^## Quick start$/m);
-assert.ok(markdown.includes('number \\| boolean \\| array'), 'Markdown must escape pipes inside table cells');
-assert.match(markdown, /Browser compatibility guidance/);
-for (const feature of ['queueMicrotask', 'Object.fromEntries']) {
-	assert.ok(html.includes(`>${feature}</a>`), `Browser feature list must include ${feature}`);
-	assert.ok(markdown.includes(`[${feature}](`), `Markdown feature list must include ${feature}`);
-}
-assert.doesNotMatch(markdown, /Copy agent prompt|\.agent-docs-status|<astro-island/);
-const exampleGroups = { quickStart, uniforms, streaming, animation, multipass, errors };
+assert.equal(markdown.slice(1), llmsIndex, 'Both agent entry points must list the same guides');
+assert.doesNotMatch(llmsIndex, /```/, 'The directory must omit code examples');
+assert.match(html, /rel="describedby" href="\/offscreen-webgl\/llms\.txt"/);
+const exampleGroups = { quickStart, uniforms, streaming, animation, multipass, groupedMultipass, errors };
 assert.equal([...html.matchAll(/class="live-example"/g)].length, Object.keys(exampleGroups).length);
 assert.equal([...html.matchAll(/data-inline-editor=/g)].length, Object.values(exampleGroups).flatMap(({ examples }) => examples).length);
-assert.doesNotMatch(markdown, /Reset example GLSL/);
-assert.doesNotMatch(markdown, /Copy (React|Vue|Angular|Svelte|Solid|Vanilla) example/);
-for (const [group, { examples }] of Object.entries(exampleGroups)) {
-	for (const { label, lang, code } of examples) {
-		const block = [`**${label}**`, '', '```' + lang, code, '```'].join('\n');
-		assert.ok(markdown.includes(block), `Markdown is missing the ${label} example for ${group}`);
+for (const { label } of quickStart.examples) {
+	const path = `${label.toLowerCase()}.md`;
+	const guide = await readFile(`dist/${path}`, 'utf8');
+	const installation = install.find(({ heading }) => heading === label);
+	assert.ok(installation);
+	assert.ok(llmsIndex.includes(`[${label}](https://tomaspietravallo.github.io/offscreen-webgl/${path})`));
+	assert.ok(guide.startsWith(`\uFEFF# offscreen-webgl for ${label}\n`));
+	assert.match(guide, /^## Quick start$/m);
+	assert.match(guide, /StrictMode’s development/);
+	assert.ok(guide.includes('number \\| boolean \\| array'), 'Markdown must escape pipes inside table cells');
+	assert.match(guide, /Browser compatibility guidance/);
+	for (const feature of ['queueMicrotask', 'Object.fromEntries']) {
+		assert.ok(html.includes(`>${feature}</a>`), `Browser feature list must include ${feature}`);
+		assert.ok(guide.includes(`[${feature}](`), `Markdown feature list must include ${feature}`);
+	}
+	assert.doesNotMatch(guide, /Copy agent prompt|<astro-island|Reset example GLSL|update the preview/);
+	for (const { heading, examples } of install) {
+		for (const { command } of examples) {
+			assert.equal(guide.includes(command), heading === label, `${label} guide has incorrect install commands`);
+		}
+	}
+	for (const [group, { examples }] of Object.entries(exampleGroups)) {
+		for (const example of examples) {
+			const block = ['```' + example.lang, example.code, '```'].join('\n');
+			assert.equal(guide.includes(block), example.label === label, `${label} guide has incorrect ${group} examples`);
+		}
 	}
 }
-assert.match(markdown, /pnpm add @offscreen-webgl\/react/);
-assert.match(llmsIndex, /https:\/\/tomaspietravallo\.github\.io\/offscreen-webgl\/index\.md/);
 console.log(`Documentation smoke test passed (${assets.length} assets).`);

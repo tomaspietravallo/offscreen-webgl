@@ -60,7 +60,7 @@ function frameworkExamples({ react, source, setup, preview, bindings, imports = 
 		pointer
 			? `
 
-const stream = createUniformStream({ u_mouse: [0, 0], u_scroll: 0 });
+const stream = createUniformStream({ u_mouse: [-1, -1], u_scroll: 0 });
 
 function movePointer(event${typed ? ': PointerEvent' : ''}) {
 ${typed ? '  if (!(event.currentTarget instanceof HTMLElement)) return;\n' : ''}  const bounds = event.currentTarget.getBoundingClientRect();
@@ -193,11 +193,11 @@ const packageManagers = [
 
 export const install = [
 	{ id: 'install-react', heading: 'React', pkg: reactPackage },
-	{ id: 'install-core', heading: 'Vanilla', pkg: corePackage },
 	{ id: 'install-vue', heading: 'Vue', pkg: vuePackage },
 	{ id: 'install-angular', heading: 'Angular', pkg: angularPackage },
 	{ id: 'install-svelte', heading: 'Svelte', pkg: sveltePackage },
 	{ id: 'install-solid', heading: 'Solid', pkg: solidPackage },
+	{ id: 'install-core', heading: 'Vanilla', pkg: corePackage },
 ].map(({ id, heading, pkg }) => ({
 	id,
 	heading,
@@ -273,8 +273,14 @@ export const streaming = (() => {
   uniform vec2 u_mouse;
   uniform float u_scroll;
   void main() {
-    vec2 mouse = u_mouse / u_resolution;
-    gl_FragColor = vec4(mouse, u_scroll, 1.0);
+    vec2 center = u_mouse.x < 0.0 ? u_resolution * 0.5 : u_mouse;
+    float distanceToMouse = length(gl_FragCoord.xy - center) / min(u_resolution.x, u_resolution.y);
+    float radius = mix(0.14, 0.38, clamp(u_scroll, 0.0, 1.0));
+    float glow = 1.0 - smoothstep(0.0, radius, distanceToMouse);
+    float dot = 1.0 - smoothstep(0.016, 0.025, distanceToMouse);
+
+    vec3 color = mix(vec3(0.035, 0.045, 0.07), vec3(0.18, 0.64, 0.94), glow);
+    gl_FragColor = vec4(mix(color, vec3(0.9, 0.97, 1.0), dot), 1.0);
   }
 `;
 	const source = `const mouseShader = \`${shaderSlot}\`;`;
@@ -282,7 +288,7 @@ export const streaming = (() => {
 		source,
 		bindings: { fragmentShader: 'mouseShader', uniformStream: 'stream', refreshRate: '60' },
 		preview: { fragmentShader: mouseShader, interaction: 'pointer' },
-		setup: `const stream = createUniformStream({ u_mouse: [0, 0], u_scroll: 0 });
+		setup: `const stream = createUniformStream({ u_mouse: [-1, -1], u_scroll: 0 });
 view.configure({ fragmentShader: mouseShader, uniformStream: stream, refreshRate: 60 });
 view.addEventListener('pointermove', (event) => {
   const bounds = view.getBoundingClientRect();
@@ -298,7 +304,7 @@ import { createUniformStream, OffscreenWebGL } from '@offscreen-webgl/react';
 ${source}
 
 export default function MouseShader() {
-	const [stream] = useState(() => createUniformStream({ u_mouse: [0, 0], u_scroll: 0 }));
+	const [stream] = useState(() => createUniformStream({ u_mouse: [-1, -1], u_scroll: 0 }));
 	return (
 		<div
 			style={{ width: 400, height: 400 }}
@@ -320,10 +326,16 @@ export default function MouseShader() {
 export const animation = (() => {
 	const shader = `
   precision highp float;
+  uniform vec2 u_resolution;
   uniform float u_time;
 
   void main() {
-    gl_FragColor = vec4(vec3(0.5 + 0.5 * sin(u_time)), 1.0);
+    vec2 uv = gl_FragCoord.xy / u_resolution;
+    float waveY = 0.5 + 0.23 * sin(uv.x * 12.5664 - u_time * 3.0);
+    float line = 1.0 - smoothstep(0.005, 0.014, abs(uv.y - waveY));
+    vec3 background = vec3(0.035, 0.045, 0.07);
+    vec3 waveColor = vec3(0.35, 0.85, 1.0);
+    gl_FragColor = vec4(mix(background, waveColor, line), 1.0);
   }
 `;
 	const source = `const shader = \`${shaderSlot}\`;`;
@@ -346,35 +358,73 @@ export default function App() {
 	});
 })();
 
-export const multipass = (() => {
-	const firstPass = `
+const shapePass = `
   precision highp float;
   uniform vec2 u_resolution;
+
+  float disc(vec2 uv, vec2 center, float radius) {
+    return 1.0 - smoothstep(radius - 0.003, radius, distance(uv, center));
+  }
+
   void main() {
     vec2 uv = gl_FragCoord.xy / u_resolution;
-    gl_FragColor = vec4(uv, 0.0, 1.0);
+    float mask = disc(uv, vec2(0.29, 0.34), 0.07);
+    mask += disc(uv, vec2(0.56, 0.61), 0.13);
+    mask += disc(uv, vec2(0.75, 0.42), 0.05);
+    gl_FragColor = vec4(vec3(mask), 1.0);
   }
 `;
-	const secondPass = `
+
+const tintPass = `
   precision highp float;
   uniform vec2 u_resolution;
   uniform sampler2D u_buffer0;
+
   void main() {
-    vec3 color = texture2D(u_buffer0, gl_FragCoord.xy / u_resolution).rgb;
-    gl_FragColor = vec4(color.bgr, 1.0);
+    vec2 uv = gl_FragCoord.xy / u_resolution;
+    float mask = texture2D(u_buffer0, uv).r;
+    vec3 color = mix(vec3(0.04, 0.05, 0.08), vec3(0.32, 0.78, 1.0), mask);
+    gl_FragColor = vec4(color, 1.0);
   }
 `;
-	const finalPass = secondPass.replace('color.bgr', 'sqrt(color)');
-	const source = `const firstPass = \`${shaderSlot}\`;
 
-const secondPass = \`${shaderSlot}\`;
+const fadeTrail = `
+  precision highp float;
+  uniform vec2 u_resolution;
+  uniform sampler2D u_buffer0;
 
-const finalPass = \`${shaderSlot}\`;`;
+  void main() {
+    vec2 uv = gl_FragCoord.xy / u_resolution;
+    float previousTrail = texture2D(u_buffer0, uv).r;
+    float fadedTrail = max(previousTrail - 0.035, 0.0);
+    gl_FragColor = vec4(vec3(fadedTrail), 1.0);
+  }
+`;
+
+const addDot = `
+  precision highp float;
+  uniform vec2 u_resolution;
+  uniform float u_time;
+  uniform sampler2D u_buffer0;
+
+  void main() {
+    vec2 uv = gl_FragCoord.xy / u_resolution;
+    float angle = u_time * 2.6;
+    vec2 center = vec2(0.5) + 0.29 * vec2(cos(angle), sin(angle));
+    float dot = 1.0 - smoothstep(0.026, 0.035, distance(uv, center));
+    float trail = texture2D(u_buffer0, uv).r;
+    gl_FragColor = vec4(vec3(max(trail, dot)), 1.0);
+  }
+`;
+
+function multipassExample(groups: Record<string, string>[]) {
+	const source = groups.flatMap((group) => Object.keys(group).map((name) => `const ${name} = \`${shaderSlot}\`;`)).join('\n\n');
+	const pipeline = `[${groups.map((group) => `[${Object.keys(group).join(', ')}]`).join(', ')}]`;
 	return frameworkExamples({
 		source,
-		bindings: { fragmentShader: '[[firstPass, secondPass], [finalPass]]' },
-		preview: { fragmentShader: [[firstPass, secondPass], [finalPass]] },
-		setup: `view.fragmentShader = [[firstPass, secondPass], [finalPass]];`,
+		bindings: { fragmentShader: pipeline },
+		preview: { fragmentShader: groups.map((group) => Object.values(group)) },
+		setup: `view.fragmentShader = ${pipeline};`,
 		react: `import { OffscreenWebGL } from '@offscreen-webgl/react';
 
 ${source}
@@ -382,12 +432,15 @@ ${source}
 export default function App() {
   return (
     <div style={{ width: 400, height: 400 }}>
-      <OffscreenWebGL fragmentShader={[[firstPass, secondPass], [finalPass]]} />
+      <OffscreenWebGL fragmentShader={${pipeline}} />
     </div>
   );
 }`,
 	});
-})();
+}
+
+export const multipass = multipassExample([{ shapePass }, { tintPass }]);
+export const groupedMultipass = multipassExample([{ fadeTrail, addDot }, { tintPass }]);
 
 export const errors = (() => {
 	const shader = 'invalid shader source';

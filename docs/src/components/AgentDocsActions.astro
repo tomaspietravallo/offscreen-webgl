@@ -3,7 +3,7 @@ import CopyIcon from './CopyIcon.astro';
 
 const markdownPath = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/index.md`;
 const markdownUrl = new URL(markdownPath, Astro.site);
-const prompt = `Read the offscreen-webgl documentation at ${markdownUrl.href} and inspect my project. Help me add a fragment shader using the API that fits my stack. Follow the documented setup and explain how to verify that the shader renders.`;
+const prompt = `Read the offscreen-webgl documentation at ${markdownUrl.href} and inspect my project. Open the guide for my framework, or the Vanilla guide for plain HTML and JavaScript. Help me add a fragment shader using that guide. Follow the documented setup and explain how to verify that the shader renders.`;
 ---
 
 <div class="agent-docs-actions" data-agent-docs-exclude>

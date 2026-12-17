@@ -8,14 +8,14 @@ import BrowserCompatibility from '../components/BrowserCompatibility.astro';
 import CodeTabs from '../components/CodeTabs.astro';
 import InstallCommands from '../components/InstallCommands.astro';
 import ReleaseVersions from '../components/ReleaseVersions.astro';
-import { quickStart, uniforms, streaming, animation, multipass, errors } from '../examples/code-examples.ts';
+import { quickStart, uniforms, streaming, animation, multipass, groupedMultipass, errors } from '../examples/code-examples.ts';
 
 ## Overview
 
 Each component creates a canvas in the DOM. Each canvas is transferred to a shared worker, which renders the shaders using one WebGL context on an `OffscreenCanvas` and presents frames to the component canvases without involving the main thread. Each component has its own shaders, uniforms, frame rate, and buffers.
 
 - The worker render loop leaves the main thread free for your interface.
-- Use the custom element with any framework or the optional React wrapper.
+- Use the custom element in plain HTML or use the adapter for your framework.
 - Multiple canvases share one WebGL context, with frame transfer and memory costs.
 
 ## Installation
@@ -32,7 +32,7 @@ The package is in beta and its API may change. See the [browser compatibility gu
 
 <AgentDocsActions />
 
-Give the component a sized parent and a GLSL fragment shader. The canvas fills its parent. Edit the shader string directly in any framework tab to update the preview.
+Give the component a sized parent and a GLSL fragment shader. The canvas fills its parent. <span data-agent-docs-exclude>Edit the shader string directly in any framework tab to update the preview.</span>
 
 <CodeTabs id="quickStart-code" label="Quick start framework" examples={quickStart.examples} preview={quickStart.preview} />
 
@@ -83,7 +83,7 @@ Inference supports all of these types, optional precision qualifiers, comma-sepa
 
 ### Streaming mouse and scroll input
 
-Create a stable stream for values that change frequently. Its initial values define the uniform names and scalar/vector shapes; `set` changes one value and `update` changes several together. These calls do not need a framework render.
+Create a stable stream for values that change frequently. Its initial values define the uniform names and scalar/vector shapes; `set` changes one value and `update` changes several together. These calls do not need a framework render. <span data-agent-docs-exclude>Move the pointer over the preview to steer the glow. Scroll the page to change its radius.</span>
 
 <CodeTabs id="streaming-code" label="Uniform streaming framework" examples={streaming.examples} preview={streaming.preview} />
 
@@ -118,9 +118,30 @@ An active automatic `u_time` or `u_frame` drives repaints at `refreshRate`. All 
 
 ## Multi-pass rendering
 
-Pass nested arrays to `fragmentShader` or `fragmentShaderURL` to configure shader groups. Shaders within a group ping-pong through framebuffer objects; the final group renders to the canvas. A custom vertex shader is shared by all passes; without one, each pass gets the built-in vertex shader for its GLSL version. The previous pass is available as `uniform sampler2D u_buffer0` (`texture2D` in GLSL ES 1.00, `texture` in ES 3.00).
+Pass nested arrays to `fragmentShader` or `fragmentShaderURL`. Passes run in order. After the first pass, each pass can read the previous pass through `uniform sampler2D u_buffer0`. Use `texture2D` in GLSL ES 1.00 or `texture` in ES 3.00. A custom vertex shader is shared by all passes. By default, each pass gets the built-in vertex shader for its GLSL version.
 
-<CodeTabs id="multipass-code" label="Multi-pass rendering framework" examples={multipass.examples} preview={multipass.preview} />
+### Two passes in separate groups
+
+Use one shader per group with `[[shapePass], [tintPass]]`. The first pass draws a grayscale mask into a texture. The second reads that texture, turns the discs blue, and writes to the canvas.
+
+<CodeTabs id="multipass-code" label="Two-pass rendering framework" examples={multipass.examples} preview={multipass.preview} />
+
+### Feedback across frames
+
+The orbiting dot leaves a trail because this pipeline starts each frame with the image it saved on the previous frame. The shaders run in this order:
+
+1. `fadeTrail` reads the previous frame’s trail from buffer A through `u_buffer0`, dims it, and writes it into buffer B.
+2. `addDot` reads buffer B, adds the dot at its current position, and writes back into buffer A.
+3. `tintPass` reads buffer A and draws the colored trail to the canvas. Buffer A keeps the updated trail for the next frame.
+
+The two intermediate passes swap which framebuffer they read and write. Try changing `0.035` in `fadeTrail` to `1.0` to erase the old trail on each frame, or lower it to keep the trail longer. Resizing the canvas resets the buffers.
+
+<CodeTabs
+	id="grouped-multipass-code"
+	label="Feedback rendering framework"
+	examples={groupedMultipass.examples}
+	preview={groupedMultipass.preview}
+/>
 
 ## Errors
 
@@ -149,4 +170,4 @@ Releases follow [Semantic Versioning](https://semver.org/). The npm `latest` tag
 
 <ReleaseVersions />
 
-Browse the [npm version history](https://www.npmjs.com/package/@offscreen-webgl/react?activeTab=versions) and [GitHub releases](https://github.com/tomaspietravallo/offscreen-webgl/releases) for more details.
+Browse the [npm version history](https://www.npmjs.com/package/@offscreen-webgl/core?activeTab=versions) and [GitHub releases](https://github.com/tomaspietravallo/offscreen-webgl/releases) for more details.

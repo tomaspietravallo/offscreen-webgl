@@ -19,7 +19,7 @@ export default function LiveExample({ spec, label, groupId, templates }: Props) 
 	const [active, setActive] = useState<{ target: HTMLElement; template: EditableSnippet } | null>(null);
 	const [revision, setRevision] = useState(0);
 	const [error, setError] = useState<OffscreenWebGLError | null>(null);
-	const [stream] = useState(() => (spec.interaction === 'pointer' ? createUniformStream({ u_mouse: [0, 0], u_scroll: 0 }) : undefined));
+	const [stream] = useState(() => (spec.interaction === 'pointer' ? createUniformStream({ u_mouse: [-1, -1], u_scroll: 0 }) : undefined));
 
 	useEffect(() => {
 		const tabs = document.getElementById(groupId);
@@ -35,7 +35,16 @@ export default function LiveExample({ spec, label, groupId, templates }: Props) 
 			if (reset) reset.hidden = false;
 		};
 		const restore = (event: MouseEvent) => {
-			if (!(event.target instanceof Element) || !event.target.closest('[data-reset-glsl]')) return;
+			const reset = event.target instanceof Element ? event.target.closest('[data-reset-glsl]') : null;
+			if (!reset) return;
+			const icon = reset.querySelector('svg');
+			if (icon && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+				for (const animation of icon.getAnimations()) animation.cancel();
+				icon.animate([{ transform: 'rotate(0turn)' }, { transform: 'rotate(-1turn)' }], {
+					duration: 300,
+					easing: 'ease-out',
+				});
+			}
 			setSources(original);
 			setRevision((value) => value + 1);
 		};
@@ -57,6 +66,26 @@ export default function LiveExample({ spec, label, groupId, templates }: Props) 
 		return () => window.clearTimeout(timer);
 	}, [sources, compiled]);
 
+	useEffect(() => {
+		if (!stream) return;
+
+		const updateScroll = () => {
+			const root = document.scrollingElement;
+			if (!root) return;
+
+			const scrollRange = root.scrollHeight - root.clientHeight;
+			stream.set('u_scroll', scrollRange > 0 ? root.scrollTop / scrollRange : 0);
+		};
+
+		updateScroll();
+		window.addEventListener('scroll', updateScroll, { passive: true });
+		window.addEventListener('resize', updateScroll);
+		return () => {
+			window.removeEventListener('scroll', updateScroll);
+			window.removeEventListener('resize', updateScroll);
+		};
+	}, [stream]);
+
 	const fragmentShader = useMemo(() => {
 		if (typeof spec.fragmentShader === 'string') return compiled[0];
 		let offset = 0;
@@ -76,10 +105,13 @@ export default function LiveExample({ spec, label, groupId, templates }: Props) 
 				onPointerMove={
 					stream &&
 					((event) => {
-						const bounds = event.currentTarget.getBoundingClientRect();
+						const target = event.currentTarget;
+						const bounds = target.getBoundingClientRect();
+						const left = bounds.left + target.clientLeft;
+						const bottom = bounds.top + target.clientTop + target.clientHeight;
 						stream.set('u_mouse', [
-							(event.clientX - bounds.left) * devicePixelRatio,
-							(bounds.bottom - event.clientY) * devicePixelRatio,
+							Math.max(0, event.clientX - left) * devicePixelRatio,
+							Math.max(0, bottom - event.clientY) * devicePixelRatio,
 						]);
 					})
 				}

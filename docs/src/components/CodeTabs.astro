@@ -2,6 +2,7 @@
 import { Code } from 'astro:components';
 import InstallCommand from './InstallCommand.astro';
 import CopyButton from './CopyButton.astro';
+import TabList from './TabList.astro';
 import LiveExample from './LiveExample.tsx';
 import type { CodeExample, ExamplePreview, InstallExample } from '../examples/code-examples.ts';
 
@@ -14,35 +15,16 @@ interface Props {
 }
 
 const { id, label, examples, heading, preview } = Astro.props;
-const tabs = examples.map(({ label }, index) => ({
-  label,
-  tabId: `${id}-tab-${index}`,
-  panelId: `${id}-panel-${index}`,
-}));
 const templates = examples.flatMap((example) =>
   'shaderParts' in example ? [{ label: example.label, lang: example.lang, shaderParts: example.shaderParts }] : [],
 );
 ---
 
-<code-tabs {id} class:list={['code-tabs', { 'install-tabs': heading, 'with-preview': preview }]}>
+<code-tabs {id} data-tab-preference={heading ? 'package-manager' : 'framework'} class:list={['code-tabs', { 'install-tabs': heading, 'with-preview': preview }]}>
   <div class="code-tab-content">
-    <div class="code-tab-header">
-      {heading && <p class="code-tab-heading"><strong>{heading}</strong></p>}
-      <div class="code-tab-list" role="tablist" aria-label={label} data-agent-docs-exclude hidden>
-        {tabs.map(({ label, tabId, panelId }, index) => (
-          <button
-            type="button"
-            role="tab"
-            id={tabId}
-            aria-controls={panelId}
-            aria-selected={index === 0 ? 'true' : 'false'}
-            tabindex={index === 0 ? 0 : -1}
-          >{label}</button>
-        ))}
-      </div>
-    </div>
+    <TabList {id} {label} items={examples} compact={Boolean(heading)} />
     {examples.map((example, index) => (
-      <div class="code-tab-panel" id={`${id}-panel-${index}`} data-code-panel>
+      <div class="code-tab-panel" id={`${id}-panel-${index}`} data-code-panel data-example-framework={'code' in example ? example.label : undefined}>
         <p class="code-tab-caption"><strong>{example.label}</strong></p>
         {'command' in example
           ? <InstallCommand label={heading ?? label} command={example.command} />
@@ -60,64 +42,6 @@ const templates = examples.flatMap((example) =>
     </div>
   )}
 </code-tabs>
-
-<script>
-  class CodeTabs extends HTMLElement {
-    connectedCallback() {
-      const tablist = this.querySelector<HTMLElement>('[role="tablist"]');
-      if (!tablist || !tablist.hidden) return;
-
-      const tabs = Array.from(tablist.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
-      const panels = tabs.map((tab) => document.getElementById(tab.getAttribute('aria-controls') ?? ''));
-      if (tabs.length === 0 || !panels.every((panel): panel is HTMLElement => panel instanceof HTMLElement)) return;
-      const activate = (selected: number, focus = false) => {
-        tabs.forEach((tab, index) => {
-          const active = index === selected;
-          tab.setAttribute('aria-selected', String(active));
-          tab.tabIndex = active ? 0 : -1;
-          panels[index].hidden = !active;
-        });
-        if (focus) tabs[selected].focus();
-        this.dispatchEvent(new Event('example-tab-change'));
-      };
-
-      tabs.forEach((tab, index) => {
-        panels[index].setAttribute('role', 'tabpanel');
-        panels[index].setAttribute('aria-labelledby', tab.id);
-        panels[index].tabIndex = 0;
-        tab.addEventListener('click', () => activate(index));
-        tab.addEventListener('keydown', (event) => {
-          const last = tabs.length - 1;
-          let next: number;
-          switch (event.key) {
-            case 'ArrowLeft':
-              next = index === 0 ? last : index - 1;
-              break;
-            case 'ArrowRight':
-              next = index === last ? 0 : index + 1;
-              break;
-            case 'Home':
-              next = 0;
-              break;
-            case 'End':
-              next = last;
-              break;
-            default:
-              return;
-          }
-          event.preventDefault();
-          activate(next, true);
-        });
-      });
-
-      activate(0);
-      tablist.hidden = false;
-      this.dataset.ready = 'true';
-    }
-  }
-
-  customElements.define('code-tabs', CodeTabs);
-</script>
 
 <style>
   .code-tabs {
@@ -186,55 +110,8 @@ const templates = examples.flatMap((example) =>
       grid-template-columns: minmax(0, 1fr) minmax(160px, 25%);
     }
   }
-  .install-tabs .code-tab-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 4px 16px;
-    margin-bottom: 8px;
-  }
-  .code-tab-heading {
+  .install-tabs {
     margin: 0;
-    color: #ceced4;
-    font-size: 14px;
-  }
-  .code-tab-list:not([hidden]) {
-    display: flex;
-    overflow-x: auto;
-    border: 1px solid #343439;
-    border-bottom: 0;
-    border-radius: 4px 4px 0 0;
-    background: #141416;
-  }
-  .code-tab-list button {
-    flex: none;
-    border: 0;
-    border-bottom: 2px solid transparent;
-    background: transparent;
-    color: #bcbcc3;
-    padding: 11px 14px;
-    font: inherit;
-    font-size: 14px;
-    cursor: pointer;
-  }
-  .install-tabs .code-tab-list {
-    border: 0;
-    background: transparent;
-  }
-  .install-tabs .code-tab-list button {
-    padding: 6px 9px;
-    font-size: 13px;
-  }
-  .code-tab-list button:hover,
-  .code-tab-list button[aria-selected='true'] {
-    color: #f7f7f7;
-  }
-  .code-tab-list button[aria-selected='true'] {
-    border-bottom-color: #ededed;
-  }
-  .code-tab-list button:focus-visible {
-    outline-offset: -4px;
   }
   .code-tabs[data-ready] .example-source :global(pre) {
     margin: 0;

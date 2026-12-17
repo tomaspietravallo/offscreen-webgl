@@ -81,6 +81,34 @@ describe('<offscreen-webgl>', () => {
 		await vi.waitFor(() => expect(pixel(canvas)).toEqual([0, 255, 0, 255]));
 	});
 
+	it('matches the snapped device-pixel size when a fractional canvas moves', async () => {
+		defineOffscreenWebGL();
+		const element = mount(
+			'<offscreen-webgl><canvas style="position: fixed; left: .375px; top: 0; width: 8.25px; height: 6px; writing-mode: vertical-rl"></canvas></offscreen-webgl>'
+		);
+		const canvas = await ready(element);
+		const size = () => [canvas.width, canvas.height];
+
+		// At DPR 1, moving the canvas changes its snapped width while its CSS width stays 8.25px.
+		await vi.waitFor(() => expect(size()).toEqual([9, 6]));
+		canvas.style.left = '0px';
+		await vi.waitFor(() => expect(size()).toEqual([8, 6]));
+	});
+
+	it('resizes using the CSS content box when device-pixel sizes are unavailable', async () => {
+		defineOffscreenWebGL();
+		vi.spyOn(ResizeObserverEntry.prototype, 'devicePixelContentBoxSize', 'get').mockReturnValue([]);
+		vi.stubGlobal('ResizeObserverEntry', undefined);
+		try {
+			const element = mount('<offscreen-webgl><canvas style="width: 4px; height: 4px"></canvas></offscreen-webgl>');
+			const canvas = await ready(element);
+			canvas.style.width = '8.25px';
+			await vi.waitFor(() => expect(canvas.width).toBe(Math.round(8.25 * window.devicePixelRatio)));
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
 	it('emits cancelable error events and recovers when the shader is fixed', async () => {
 		defineOffscreenWebGL();
 		const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});

@@ -10,6 +10,7 @@ import type { EngineEvent, EngineInit } from './engine';
 import { OffscreenWebGLError } from './errors';
 import { createFrameScheduler, type FrameScheduler } from './frame-scheduler';
 import { isRemoteMethod, type RemoteMethod, type WebGLManager } from './renderer/renderer';
+import type { ContextAttributes } from './renderer/surface';
 import { err, isErr, ok, tryCatch, unit, type Result } from './fx/result';
 
 export type RuntimeMode = 'auto' | 'worker' | 'main-thread';
@@ -42,11 +43,15 @@ export interface Runtime {
 export interface RuntimeOptions {
 	mode?: RuntimeMode;
 	createWorker?: () => Worker;
+	/** Attributes for this runtime's shared WebGL contexts. Each defaults to false. */
+	contextAttributes?: ContextAttributes;
 }
 
 const destroyed = () => Promise.resolve(err(new OffscreenWebGLError('invalid-state', 'Session was destroyed')));
 
-export function createRuntime({ mode = 'auto', createWorker }: RuntimeOptions = {}): Runtime {
+export function createRuntime({ mode = 'auto', createWorker, contextAttributes }: RuntimeOptions = {}): Runtime {
+	const { antialias, depth, stencil } = contextAttributes ?? {};
+	const attributes = { antialias, depth, stencil };
 	const scheduler = createFrameScheduler();
 	const sessions = new Map<string, (event: SessionEvent) => void>();
 	const canvasIds = new WeakMap<HTMLCanvasElement, string>();
@@ -99,7 +104,7 @@ export function createRuntime({ mode = 'auto', createWorker }: RuntimeOptions = 
 			canvasIds.set(canvas, (canvasId = `canvas-${++counter}`));
 			released?.register(canvas, canvasId);
 		}
-		return via.init({ proxyId, canvasId, output, width: canvas.width, height: canvas.height, webgl2 });
+		return via.init({ proxyId, canvasId, output, width: canvas.width, height: canvas.height, webgl2, contextAttributes: attributes });
 	};
 
 	const connect = (canvas: HTMLCanvasElement, { webgl2 = true }: ConnectOptions = {}): Result<Session, OffscreenWebGLError> => {

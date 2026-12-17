@@ -55,6 +55,20 @@ Give the component a sized parent and a GLSL fragment shader. The canvas fills i
 | `stats`                 | `boolean`                              | Development only: overlay with frame rate, paint time, mode and size.                       |
 | `u_<name>`              | `number \| boolean \| array`           | Uniform of any non-sampler type; see [Uniforms](#uniforms).                                 |
 
+### WebGL context attributes
+
+Antialiasing, depth, and stencil are off by default. To request any of them, create a runtime with `contextAttributes` and pass it through the `runtime` prop or custom element property before the element connects.
+
+```ts
+import { createRuntime } from '@offscreen-webgl/core';
+
+const runtime = createRuntime({
+	contextAttributes: { antialias: true, depth: true, stencil: true },
+});
+```
+
+These options apply to every canvas using that runtime. They configure the shared context's drawing buffer at creation time.
+
 ### Pausing hidden components
 
 By default, a component pauses animation, stream sampling and repaints while its canvas cannot be seen: when it is outside the viewport or a scroll container (resuming about 100px before it scrolls back in), when the document is hidden, or when `content-visibility: auto` skips it. Uniform props and stream values that change while paused are applied when the component resumes, and it repaints immediately with the current uniforms. Set the React prop or custom element property `pauseWhenHidden` to `false` to keep rendering while hidden.

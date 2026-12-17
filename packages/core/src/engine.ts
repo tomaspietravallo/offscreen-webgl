@@ -7,7 +7,7 @@
 import { OffscreenWebGLError } from './errors';
 import { createFrameScheduler } from './frame-scheduler';
 import { createRenderer, isRemoteMethod, type WebGLManager } from './renderer/renderer';
-import { createSurface, type Surface, type SurfaceCanvas } from './renderer/surface';
+import { createSurface, type ContextAttributes, type Surface, type SurfaceCanvas } from './renderer/surface';
 import { err, isErr, isResult, ok, type Result } from './fx/result';
 
 export type EngineEvent = { type: 'error'; error: OffscreenWebGLError } | { type: 'context-restored' };
@@ -20,6 +20,7 @@ export interface EngineInit {
 	height: number;
 	/** Use the WebGL2 surface; fails with `unsupported` where WebGL2 is unavailable. */
 	webgl2: boolean;
+	contextAttributes?: ContextAttributes;
 }
 
 type Outcome = Promise<Result<unknown, OffscreenWebGLError>>;
@@ -63,8 +64,8 @@ export function createEngine({
 	const onSurface = (surface: Surface, fn: (renderer: WebGLManager, proxyId: string) => void) =>
 		renderers.forEach((renderer, proxyId) => renderer.surface === surface && fn(renderer, proxyId));
 
-	const createSurfaceFor = (webgl2: boolean): Result<Surface, OffscreenWebGLError> => {
-		const surface = createSurface(createCanvas(), { webgl2 });
+	const createSurfaceFor = (webgl2: boolean, contextAttributes?: ContextAttributes): Result<Surface, OffscreenWebGLError> => {
+		const surface = createSurface(createCanvas(), { webgl2, contextAttributes });
 		if (isErr(surface)) return surface;
 		const canvas: EventTarget = surface.value.canvas;
 		canvas.addEventListener('webglcontextlost', (event) => {
@@ -81,10 +82,10 @@ export function createEngine({
 		return surface;
 	};
 
-	const surfaceFor = (webgl2: boolean): Result<Surface, OffscreenWebGLError> => {
+	const surfaceFor = ({ webgl2, contextAttributes }: EngineInit): Result<Surface, OffscreenWebGLError> => {
 		const existing = surfaces.get(webgl2);
 		if (existing) return existing;
-		const surface = createSurfaceFor(webgl2);
+		const surface = createSurfaceFor(webgl2, contextAttributes);
 		surfaces.set(webgl2, surface);
 		return surface;
 	};
@@ -112,7 +113,7 @@ export function createEngine({
 	};
 
 	const init = (init: EngineInit): Result<WebGLManager, OffscreenWebGLError> => {
-		const surface = surfaceFor(init.webgl2);
+		const surface = surfaceFor(init);
 		if (isErr(surface)) return surface;
 		if (init.output) {
 			const output = (init.output as HTMLCanvasElement).getContext('2d') as Output | null;

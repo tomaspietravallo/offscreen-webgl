@@ -125,8 +125,7 @@ describe('renderer (browser)', () => {
 
 		// Pre-initialise the WebGL context with preserveDrawingBuffer: true so the
 		// rendered pixels stay visible after compositing (headed mode inspection).
-		// WebGLManager calls getContext('webgl') with no attributes, which reuses this
-		// already-created context and inherits the preserveDrawingBuffer setting.
+		// createSurface reuses this context and inherits the preserveDrawingBuffer setting.
 		canvas.getContext('webgl', { preserveDrawingBuffer: true });
 
 		// Scale each 4×4 canvas up 48× so individual pixels are visible.

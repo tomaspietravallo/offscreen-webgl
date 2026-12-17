@@ -112,6 +112,11 @@ function renderIntoSharedSurface() {
 }
 
 describe('shared renderer surface', () => {
+	it.each([false, true])('creates a color-only context without multisampling (webgl2: %s)', (webgl2) => {
+		const { gl } = getOrThrow(createSurface(new OffscreenCanvas(1, 1), { webgl2 }));
+		expect(gl.getContextAttributes()).toMatchObject({ antialias: false, depth: false, stencil: false });
+	});
+
 	it('clears only the painted region and restores scissor state', () => {
 		const { gl, create } = renderIntoSharedSurface();
 		const big = create(red, 32);

@@ -111,6 +111,19 @@ const firstFailure = async (steps: Promise<Result<void, OffscreenWebGLError>>[])
 	return results.find(isErr)?.error ?? null;
 };
 
+const observedPixelSize = (entry: ResizeObserverEntry): [number, number] | null => {
+	const deviceSize = entry.devicePixelContentBoxSize?.[0];
+	if (!deviceSize) {
+		const { width, height } = entry.contentRect;
+		return pixelSize(width, height, globalThis.devicePixelRatio || 1);
+	}
+
+	const { inlineSize, blockSize } = deviceSize;
+	if (inlineSize === 0 || blockSize === 0) return null;
+	// The observer reports logical axes, while the canvas needs physical width and height.
+	return getComputedStyle(entry.target).writingMode === 'horizontal-tb' ? [inlineSize, blockSize] : [blockSize, inlineSize];
+};
+
 export function createController(options: ControllerOptions): Controller {
 	let config: OffscreenWebGLConfig = { ...defaultConfig };
 	let attributeUniforms: UniformRecord = {};
@@ -197,9 +210,8 @@ export function createController(options: ControllerOptions): Controller {
 		const observer = acquireRelease(
 			scope,
 			() =>
-				new ResizeObserver((entries) => {
-					const { width, height } = entries[0].contentRect;
-					const size = pixelSize(width, height, globalThis.devicePixelRatio || 1);
+				new ResizeObserver(([entry]) => {
+					const size = observedPixelSize(entry);
 					if (!size || (conn.size[0] === size[0] && conn.size[1] === size[1])) return;
 					conn.size = size;
 					void conn.session.resize(size[0], size[1]).then((result) => {
@@ -208,7 +220,9 @@ export function createController(options: ControllerOptions): Controller {
 				}),
 			(observer) => observer.disconnect()
 		);
-		observer.observe(conn.canvas);
+		const supportsDevicePixels =
+			typeof ResizeObserverEntry !== 'undefined' && 'devicePixelContentBoxSize' in ResizeObserverEntry.prototype;
+		observer.observe(conn.canvas, { box: supportsDevicePixels ? 'device-pixel-content-box' : 'content-box' });
 	};
 
 	const startVisibility = (conn: Connection, scope: Scope) => {
@@ -340,6 +354,7 @@ export function createController(options: ControllerOptions): Controller {
 
 	const initialSize = (canvas: HTMLCanvasElement): [number, number] => {
 		if (config.disableResizeObserver) return [canvas.width, canvas.height];
+		// Estimate the size until the first ResizeObserver notification.
 		const rect = canvas.getBoundingClientRect();
 		return pixelSize(rect.width, rect.height, globalThis.devicePixelRatio || 1) ?? [canvas.width, canvas.height];
 	};

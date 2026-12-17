@@ -1,7 +1,7 @@
 // @offscreen-webgl/core: the framework-agnostic <offscreen-webgl> custom element and rendering runtime.
 export { defineOffscreenWebGL, DEFAULT_TAG_NAME } from './element/define';
 export type { OffscreenWebGLElement, OffscreenWebGLElementConstructor, OffscreenWebGLEventMap } from './element/element';
-export type { OffscreenWebGLConfig } from './element/config';
+export type { OffscreenWebGLConfig, Textures, TextureSource } from './element/config';
 export type { ViewState } from './element/controller';
 export { createRuntime, getDefaultRuntime } from './runtime';
 export { supportsWorkerRendering } from './backends/worker';

@@ -2,6 +2,7 @@
  * The renderer owns the GPU resources for one `<offscreen-webgl>` and draws them into a shared
  * surface. Operations that can fail return a `Result`.
  */
+import { createTextures, type TextureFrame } from './textures';
 import { defaultVertexShaderFor } from '../defaults';
 import { OffscreenWebGLError, shaderLabel, type ShaderDetails, type ShaderStage } from '../errors';
 import { createFrameScheduler, type FrameScheduler, type FrameTask } from '../frame-scheduler';
@@ -47,6 +48,8 @@ export interface WebGLManager {
 	setupWholeScreenQuad(): Outcome;
 	updateUniform(uniform: WebGLUniformName, value: UniformValue): Outcome;
 	updateUniforms(values: UniformRecord & NoManagedUniforms): Outcome;
+	/** Takes ownership of the frame. Pass null to remove the binding. */
+	setTexture(name: string, frame: TextureFrame | null): Outcome;
 	setUniformStream(stream: SharedUniformStream | null): Outcome;
 	paintCanvas(): Outcome;
 	resize(width: number, height: number): Outcome;
@@ -70,6 +73,7 @@ export const REMOTE_METHODS = [
 	'setupWholeScreenQuad',
 	'updateUniform',
 	'updateUniforms',
+	'setTexture',
 	'setUniformStream',
 	'paintCanvas',
 	'resize',
@@ -222,6 +226,7 @@ export function createRenderer(surface: Surface, options: RendererOptions = {}):
 	const scheduler = options.scheduler ?? createFrameScheduler();
 	const fetcher = options.fetch ?? ((url: string) => fetch(url));
 	const gl = surface.gl;
+	const textures = createTextures(gl);
 
 	let destroyed = false;
 	let size: [number, number] = [options.width ?? surface.canvas.width, options.height ?? surface.canvas.height];
@@ -414,8 +419,8 @@ export function createRenderer(surface: Surface, options: RendererOptions = {}):
 			gl.clear(gl.COLOR_BUFFER_BIT);
 			gl.useProgram(program.handle);
 			bindQuad(program.handle);
-			gl.activeTexture(gl.TEXTURE0);
 			applyUniforms(program, time);
+			textures.bind(program.slots);
 			gl.bindTexture(gl.TEXTURE_2D, ping?.texture ?? null);
 			gl.drawArrays(gl.TRIANGLE_FAN, 0, 4);
 			[ping, pong] = [pong, ping];
@@ -503,6 +508,27 @@ export function createRenderer(surface: Surface, options: RendererOptions = {}):
 		updateUniform,
 		updateUniforms,
 
+		setTexture(name, source) {
+			try {
+				if (isLost()) return unit;
+				textures.upload(name, source);
+				if (!source)
+					gpu.compiled?.programs.forEach(({ slots, handle }) => {
+						const slot = findSlot(slots, name, gl.SAMPLER_2D);
+						if (slot) {
+							gl.useProgram(handle);
+							gl.uniform1i(slot.location, 0);
+							gpu.applied.get(handle)?.delete(name as WebGLUniformName);
+						}
+					});
+				return gpu.compiled?.animated ? unit : paintCanvas();
+			} catch (cause) {
+				return err(OffscreenWebGLError.from(cause));
+			} finally {
+				source?.close();
+			}
+		},
+
 		setUniformStream(stream) {
 			const managed = stream?.uniforms.find(([name]) => isManagedUniform(name));
 			if (managed) return managedUniformError(managed[0]);
@@ -545,6 +571,7 @@ export function createRenderer(surface: Surface, options: RendererOptions = {}):
 
 		restoreContext() {
 			// Old handles died with the context; drop them without deleting.
+			textures.clear(true);
 			gpu = emptyGpu();
 			syncFrameTask();
 			const requested = quadRequested;
@@ -581,6 +608,7 @@ export function createRenderer(surface: Surface, options: RendererOptions = {}):
 			readStream = null;
 			syncFrameTask();
 			const lost = gl.isContextLost();
+			textures.clear(lost);
 			claim.release();
 			if (lost) return unit;
 			try {

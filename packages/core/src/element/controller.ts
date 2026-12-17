@@ -6,6 +6,7 @@
  * side effect (resize observer, visibility tracking, uniform stream). Disconnecting closes the
  * connection scope, which tears everything down in reverse order.
  */
+import { watchTextures } from './textures';
 import { isDataCloneError, OffscreenWebGLError } from '../errors';
 import type { Runtime, Session } from '../runtime';
 import type { FrameTask } from '../frame-scheduler';
@@ -75,6 +76,7 @@ interface Connection {
 	readonly canvas: HTMLCanvasElement;
 	readonly scope: Scope;
 	readonly session: Session;
+	readonly textures: ReturnType<typeof watchTextures>;
 	readonly effects: Effects;
 	readonly webgl2: boolean;
 	size: [number, number];
@@ -235,9 +237,11 @@ export function createController(options: ControllerOptions): Controller {
 			const shouldPause = reasons.offscreen || reasons.hidden || reasons.skipped;
 			if (paused === shouldPause) return;
 			paused = shouldPause;
+			conn.textures.setPaused(paused);
 			fire(scope, session.setPaused(paused));
 		};
 		scope.add(() => {
+			conn.textures.setPaused(false);
 			if (paused) void session.setPaused(false);
 		});
 
@@ -342,6 +346,7 @@ export function createController(options: ControllerOptions): Controller {
 		}
 
 		syncEffects(conn);
+		conn.textures.sync(config.textures);
 	};
 
 	const scheduleFlush = () => {
@@ -402,6 +407,12 @@ export function createController(options: ControllerOptions): Controller {
 			canvas,
 			scope,
 			session: session.value,
+			textures: watchTextures(
+				session.value,
+				scope,
+				() => (Number.isFinite(config.refreshRate) && config.refreshRate > 0 ? config.refreshRate : defaultConfig.refreshRate),
+				(error) => report(error, false)
+			),
 			effects: {
 				stream: createSerialScope(scope),
 				resize: createSerialScope(scope),
@@ -420,6 +431,8 @@ export function createController(options: ControllerOptions): Controller {
 			session.value.subscribe((event) => {
 				if (scope.closed) return;
 				if (event.type === 'error') return report(event.error, false);
+				conn.textures.reset();
+				conn.textures.sync(config.textures);
 				if (state.error?.kind === 'context-lost') setState({ error: null });
 				if (state.ready) options.onReady();
 			})

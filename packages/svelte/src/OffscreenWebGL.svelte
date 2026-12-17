@@ -26,6 +26,7 @@
 		pauseWhenHidden,
 		stats,
 		uniforms,
+		textures,
 		uniformStream,
 		runtime,
 		onReady,
@@ -88,6 +89,7 @@
 			pauseWhenHidden,
 			stats,
 			uniforms: copyUniforms(uniforms),
+			textures,
 			uniformStream,
 		});
 		if (element.parentNode !== host) host.append(element);

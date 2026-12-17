@@ -7,6 +7,9 @@ import type { NoManagedUniforms, UniformRecord } from '../uniforms';
 import { all, err, map, ok, tryCatch, type Result } from '../fx/result';
 import { pipe } from '../fx/pipe';
 
+export type TextureSource = string | HTMLImageElement | ImageBitmap | HTMLVideoElement | MediaStream;
+export type Textures = Readonly<Record<string, TextureSource | null | undefined>>;
+
 export interface OffscreenWebGLConfig {
 	vertexShader: string | undefined;
 	vertexShaderURL: string | undefined;
@@ -19,6 +22,8 @@ export interface OffscreenWebGLConfig {
 	disableResizeObserver: boolean;
 	/** Pause rendering while offscreen, in a hidden tab, or skipped by `content-visibility`. */
 	pauseWhenHidden: boolean;
+	/** Bind sampler2D uniforms by name. The caller owns supplied media and stream tracks. */
+	textures: Textures;
 	uniformStream: UniformStream | null;
 	/** `u_*` uniforms. Merged over uniforms declared as `u_*` attributes. */
 	uniforms: UniformRecord & NoManagedUniforms;
@@ -35,6 +40,7 @@ export const defaultConfig: Readonly<OffscreenWebGLConfig> = Object.freeze({
 	refreshRate: DEFAULT_FRAME_RATE,
 	disableResizeObserver: false,
 	pauseWhenHidden: true,
+	textures: {},
 	uniformStream: null,
 	uniforms: {},
 	stats: false,

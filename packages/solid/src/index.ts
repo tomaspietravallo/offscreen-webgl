@@ -15,6 +15,7 @@ import {
 	type ShaderUniformProps,
 	type UniformRecord,
 	type UniformValue,
+	type Textures,
 	type UniformStream,
 	type WebGLUniformName,
 } from '@offscreen-webgl/core';
@@ -27,6 +28,7 @@ export {
 	type Runtime,
 	type RuntimeMode,
 	type UniformsOfSource,
+	type Textures,
 	type UniformStream,
 } from '@offscreen-webgl/core';
 
@@ -44,6 +46,7 @@ export interface OffscreenWebGLProps<V, F, VURL, FURL> {
 	stats?: boolean;
 	/** `u_*` uniforms, typed from the shader sources when they are literals. */
 	uniforms?: ShaderUniformProps<NoInfer<V>, NoInfer<F>, NoInfer<VURL>, NoInfer<FURL>>;
+	textures?: Textures;
 	uniformStream?: UniformStream;
 	/** Render with a specific runtime, e.g. `createRuntime({ mode: 'main-thread' })`. Read on mount. */
 	runtime?: Runtime;
@@ -96,6 +99,7 @@ export function OffscreenWebGL<
 				pauseWhenHidden: props.pauseWhenHidden,
 				stats: props.stats,
 				uniforms: copyUniforms(props.uniforms),
+				textures: props.textures,
 				uniformStream: props.uniformStream,
 			},
 		}),

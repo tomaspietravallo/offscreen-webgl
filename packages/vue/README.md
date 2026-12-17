@@ -26,4 +26,4 @@ The component fills its parent. Give the parent a height. Pass GLSL through `ver
 
 `ready` fires when rendering starts or the WebGL context is restored. The error handler receives an `OffscreenWebGLError`. Server rendering produces a placeholder and the browser starts rendering when the component mounts.
 
-For Vite development, add `@offscreen-webgl/core` to `optimizeDeps.exclude` so Vite resolves the bundled worker next to the core entry.
+For Vite, add `offscreenWebGL()` from `@offscreen-webgl/core/vite` to your plugins for GLSL imports and worker setup.

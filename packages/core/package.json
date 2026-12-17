@@ -20,11 +20,26 @@
 		"./worker.js": "./dist/worker.js",
 		"./package.json": "./package.json",
 		"./vite": {
-			"types": "./vite/index.d.ts",
-			"default": "./vite/index.js"
+			"types": "./plugins/vite.d.ts",
+			"default": "./plugins/vite.js"
 		},
 		"./vite/client": {
-			"types": "./vite/client.d.ts"
+			"types": "./plugins/client.d.ts"
+		},
+		"./rollup": {
+			"types": "./plugins/rollup.d.ts",
+			"default": "./plugins/rollup.js"
+		},
+		"./rolldown": {
+			"types": "./plugins/rolldown.d.ts",
+			"default": "./plugins/rollup.js"
+		},
+		"./esbuild": {
+			"types": "./plugins/esbuild.d.ts",
+			"default": "./plugins/esbuild.js"
+		},
+		"./client": {
+			"types": "./plugins/client.d.ts"
 		}
 	},
 	"main": "./dist/index.cjs",
@@ -34,7 +49,7 @@
 	"type": "module",
 	"files": [
 		"dist",
-		"vite"
+		"plugins"
 	],
 	"scripts": {
 		"build": "vite build",

@@ -2,32 +2,26 @@
 
 ## GLSL files and bundlers
 
-Offscreen WebGL accepts shader strings and URLs. Use the setup below to import a `.glsl` file as a string. For TypeScript, add this declaration to a `.d.ts` file included by your app's `tsconfig.json`.
+Install `@offscreen-webgl/core` directly and import shaders as strings. The following setups serve or emit the rendering worker automatically when you bundle the core's ES module entry. Deploy the whole output directory, including generated assets.
+
+For TypeScript, add this line to an ambient declaration file such as `env.d.ts`.
 
 ```ts
-declare module '*.glsl' {
-	const source: string;
-	export default source;
-}
+/// <reference types="@offscreen-webgl/core/client" />
 ```
 
 ### Vite
 
-Install `@offscreen-webgl/core` and add `glsl()` to the `plugins` array in your Vite config, alongside any framework plugin.
+Add `offscreenWebGL()` to the `plugins` array in your Vite config, alongside any framework plugin.
 
 ```ts
-import { glsl } from '@offscreen-webgl/core/vite';
+import { offscreenWebGL } from '@offscreen-webgl/core/vite';
 import { defineConfig } from 'vite';
 
-export default defineConfig({ plugins: [glsl()] });
+export default defineConfig({ plugins: [offscreenWebGL()] });
 ```
 
-For TypeScript, you can use the packaged declaration in `vite-env.d.ts` in place of the declaration above. Vite's own `vite/client` types still cover imports such as `?raw` and `?url`.
-
-```ts
-/// <reference types="vite/client" />
-/// <reference types="@offscreen-webgl/core/vite/client" />
-```
+The plugin keeps the core out of dependency pre-bundling so Vite can serve its worker during development. Vite bundles the worker for production. Vite still handles `?raw` and `?url` imports.
 
 With your framework's Vite plugin, shader edits propagate to the importing component. For a plain custom element, accept the shader dependency and assign the new source to the existing element.
 
@@ -40,11 +34,9 @@ import.meta.hot?.accept('./shader.glsl', (updated) => {
 });
 ```
 
-Vite bundles the worker for production. If the worker returns a 404 during development, add `optimizeDeps: { exclude: ['@offscreen-webgl/core'] }` to your Vite config.
-
 ### Webpack 5
 
-Add `{ test: /\\.glsl$/i, type: 'asset/source' }` to `module.rules`. Webpack loads the shader as a string and bundles the worker automatically. With HMR enabled in webpack-dev-server, you can accept shader edits directly. [Webpack asset modules](https://webpack.js.org/guides/asset-modules/) · [Webpack HMR API](https://webpack.js.org/api/hot-module-replacement/)
+Add `{ test: /\.glsl$/i, type: 'asset/source' }` to `module.rules`. Webpack loads the shader as a string and bundles the worker automatically. With HMR enabled in webpack-dev-server, you can accept shader edits directly. [Webpack asset modules](https://webpack.js.org/guides/asset-modules/) · [Webpack HMR API](https://webpack.js.org/api/hot-module-replacement/)
 
 ```js
 import shader from './shader.glsl';
@@ -57,21 +49,45 @@ import.meta.webpackHot?.accept('./shader.glsl', () => {
 
 ### Rollup
 
-In a JavaScript Rollup config, add `nodeResolve({ browser: true })` from `@rollup/plugin-node-resolve` and `glsl()` from `@offscreen-webgl/core/vite` to `plugins`. The GLSL transform uses Rollup's plugin API and runs without Vite installed.
+Add the plugin alongside your package resolver. It emits the worker using Rollup's asset naming rules and resolves its URL relative to the generated chunk.
 
-Copy `@offscreen-webgl/core/worker.js` beside the emitted JavaScript chunk that launches the worker. With a single entry bundle at `dist/app.js`, place the worker at `dist/worker.js`.
+```js
+import { nodeResolve } from '@rollup/plugin-node-resolve';
+import { offscreenWebGL } from '@offscreen-webgl/core/rollup';
 
-```sh
-cp "$(node -p "require.resolve('@offscreen-webgl/core/worker.js')")" dist/worker.js
+export default {
+	input: 'src/main.js',
+	output: { dir: 'dist', format: 'es' },
+	plugins: [nodeResolve({ browser: true }), offscreenWebGL()],
+};
 ```
 
-Alternatively, serve the worker at a URL you control and pass `createWorker: () => new Worker(url, { type: 'module' })` to `createRuntime()`. During development, `rollup --watch` rebuilds on shader edits. Use a live-reload server to refresh the page. [Rollup watch mode](https://rollupjs.org/command-line-interface/#watch)
+Use [Rollup watch mode](https://rollupjs.org/command-line-interface/#watch) to rebuild on shader edits. Add a live-reload server to refresh the page.
 
 ### Oxc and Rolldown
 
-If your project uses Vite 8 with Oxc and Rolldown, follow the [Vite setup](#vite) for GLSL imports, workers, and HMR. When using the Oxc transformer on its own, your bundler or dev server handles shader assets and HMR. [Oxc transformer](https://oxc.rs/docs/guide/usage/transformer)
+For Vite with Oxc and Rolldown, follow the [Vite setup](#vite). For standalone Rolldown, use the same config as Rollup with `import { offscreenWebGL } from '@offscreen-webgl/core/rolldown'` and `plugins: [offscreenWebGL()]`. Rolldown resolves packages itself. The standalone [Oxc transformer](https://oxc.rs/docs/guide/usage/transformer) leaves assets and hot reload to the bundler or dev server.
 
-In standalone Rolldown, set `moduleTypes: { '.glsl': 'text' }` to import shader source. Use the same worker-copy or `createWorker` setup as [Rollup](#rollup). You can rebuild in watch mode and refresh with a live-reload server. [Rolldown module types](https://rolldown.rs/reference/InputOptions.moduleTypes)
+### esbuild
+
+Use the JavaScript API with an output directory or file. The plugin loads shaders as text and emits the worker through esbuild's file loader.
+
+```js
+import { build } from 'esbuild';
+import { offscreenWebGL } from '@offscreen-webgl/core/esbuild';
+
+await build({
+	entryPoints: ['src/main.js'],
+	bundle: true,
+	format: 'esm',
+	outdir: 'dist',
+	plugins: [offscreenWebGL()],
+});
+```
+
+### Other bundlers
+
+Bundlers that recognize `new Worker(new URL(..., import.meta.url))`, including Parcel, can bundle the worker directly. Configure a text loader for `.glsl` files. If your build leaves the worker URL unchanged, serve `@offscreen-webgl/core/worker.js` beside the JavaScript chunk that launches it, or supply `createWorker: () => new Worker(url, { type: 'module' })` to `createRuntime()`.
 
 ## Vue
 

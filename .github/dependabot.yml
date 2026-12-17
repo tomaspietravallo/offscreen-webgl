@@ -1,14 +1,13 @@
 version: 2
+# Keep security fixes enabled while disabling scheduled version PRs.
 updates:
     - package-ecosystem: npm
       directory: /
       schedule:
           interval: weekly
-      allow:
-          - dependency-type: production
+      open-pull-requests-limit: 0
     - package-ecosystem: npm
       directory: /docs
       schedule:
           interval: weekly
-      allow:
-          - dependency-type: production
+      open-pull-requests-limit: 0

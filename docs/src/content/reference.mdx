@@ -82,6 +82,25 @@ const runtime = createRuntime({
 
 These options apply to every canvas using that runtime. They configure the shared context's drawing buffer at creation time.
 
+### Display P3 and HDR output
+
+The default runtime uses sRGB and standard dynamic range. To opt in, set `colorSpace: 'display-p3'`, `hdr: true`, or both when creating a runtime.
+
+```tsx
+import { createRuntime } from '@offscreen-webgl/core';
+import { OffscreenWebGL } from '@offscreen-webgl/react';
+
+const runtime = createRuntime({ colorSpace: 'display-p3', hdr: true });
+
+export function Preview() {
+	return <OffscreenWebGL runtime={runtime} />;
+}
+```
+
+These settings apply to every canvas using that runtime, in either worker or main-thread mode. For the custom element, set its `runtime` property before it connects. Write the shader's RGB output in the selected color space. HDR preserves values above `1.0` through intermediate passes and presentation. Use a `highp sampler2D` when sampling an HDR buffer in a later pass.
+
+Display P3 requires color-space support in both WebGL and Canvas 2D. HDR also requires WebGL2 float drawing buffers and Canvas 2D float16 with extended tone mapping. A browser that cannot honor the requested settings reports an `unsupported` error. Viewing the full range requires a capable display.
+
 ### Pausing hidden components
 
 By default, a component pauses animation, stream sampling and repaints while its canvas cannot be seen: when it is outside the viewport or a scroll container (resuming about 100px before it scrolls back in), when the document is hidden, or when `content-visibility: auto` skips it. Uniform props and stream values that change while paused are applied when the component resumes, and it repaints immediately with the current uniforms. Set the React prop or custom element property `pauseWhenHidden` to `false` to keep rendering while hidden.

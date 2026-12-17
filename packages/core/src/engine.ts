@@ -7,7 +7,7 @@
 import { OffscreenWebGLError } from './errors';
 import { createFrameScheduler } from './frame-scheduler';
 import { createRenderer, isRemoteMethod, type WebGLManager } from './renderer/renderer';
-import { createSurface, type ContextAttributes, type Surface, type SurfaceCanvas } from './renderer/surface';
+import { createSurface, type ContextAttributes, type OutputColorSpace, type Surface, type SurfaceCanvas } from './renderer/surface';
 import { err, isErr, isResult, ok, type Result } from './fx/result';
 
 export type EngineEvent = { type: 'error'; error: OffscreenWebGLError } | { type: 'context-restored' };
@@ -21,6 +21,8 @@ export interface EngineInit {
 	/** Use the WebGL2 surface; fails with `unsupported` where WebGL2 is unavailable. */
 	webgl2: boolean;
 	contextAttributes?: ContextAttributes;
+	colorSpace?: OutputColorSpace;
+	hdr?: boolean;
 }
 
 type Outcome = Promise<Result<unknown, OffscreenWebGLError>>;
@@ -31,7 +33,28 @@ export interface Engine {
 	release(canvasId: string): void;
 }
 
-type Output = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+type OutputSettings = CanvasRenderingContext2DSettings & {
+	colorType?: 'unorm8' | 'float16';
+	toneMapping?: { mode: 'standard' | 'extended' };
+};
+type Output = (CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D) & {
+	getContextAttributes?(): OutputSettings;
+};
+
+function createOutput(canvas: SurfaceCanvas, { colorSpace = 'srgb', hdr = false }: EngineInit): Result<Output, OffscreenWebGLError> {
+	const settings: OutputSettings = hdr ? { colorSpace, colorType: 'float16', toneMapping: { mode: 'extended' } } : { colorSpace };
+	const output = (canvas as HTMLCanvasElement).getContext('2d', colorSpace !== 'srgb' || hdr ? settings : undefined) as Output | null;
+	if (!output) return err(new OffscreenWebGLError('unsupported', '2D canvas rendering is not supported'));
+	const attributes: OutputSettings | undefined = colorSpace !== 'srgb' || hdr ? output.getContextAttributes?.() : undefined;
+	if (colorSpace === 'display-p3' && attributes?.colorSpace !== colorSpace) {
+		return err(new OffscreenWebGLError('unsupported', 'Display P3 canvas output is not supported'));
+	}
+	if (hdr && (attributes?.colorType !== 'float16' || attributes.toneMapping?.mode !== 'extended')) {
+		return err(new OffscreenWebGLError('unsupported', 'HDR output requires a float16 canvas with extended tone mapping'));
+	}
+	output.globalCompositeOperation = 'copy';
+	return ok(output);
+}
 
 function present(output: Output, source: SurfaceCanvas, width: number, height: number): void {
 	if (output.canvas.width !== width || output.canvas.height !== height) {
@@ -57,15 +80,15 @@ export function createEngine({
 	const renderers = new Map<string, WebGLManager>();
 	const failures = new Map<string, OffscreenWebGLError>();
 	const queues = new Map<string, Promise<unknown>>();
-	const outputs = new Map<string, Output>();
+	const outputs = new Map<string, Result<Output, OffscreenWebGLError>>();
 	const owners = new Map<string, string>();
 	const surfaces = new Map<boolean, Result<Surface, OffscreenWebGLError>>();
 
 	const onSurface = (surface: Surface, fn: (renderer: WebGLManager, proxyId: string) => void) =>
 		renderers.forEach((renderer, proxyId) => renderer.surface === surface && fn(renderer, proxyId));
 
-	const createSurfaceFor = (webgl2: boolean, contextAttributes?: ContextAttributes): Result<Surface, OffscreenWebGLError> => {
-		const surface = createSurface(createCanvas(), { webgl2, contextAttributes });
+	const createSurfaceFor = (init: EngineInit): Result<Surface, OffscreenWebGLError> => {
+		const surface = createSurface(createCanvas(), init);
 		if (isErr(surface)) return surface;
 		const canvas: EventTarget = surface.value.canvas;
 		canvas.addEventListener('webglcontextlost', (event) => {
@@ -73,20 +96,21 @@ export function createEngine({
 			const error = new OffscreenWebGLError('context-lost', 'The WebGL context was lost');
 			onSurface(surface.value, (_, proxyId) => onEvent(proxyId, { type: 'error', error }));
 		});
-		canvas.addEventListener('webglcontextrestored', () =>
+		canvas.addEventListener('webglcontextrestored', () => {
+			const configured = surface.value.configureColorOutput();
 			onSurface(surface.value, (renderer, proxyId) => {
-				const result = renderer.restoreContext();
+				const result = isErr(configured) ? configured : renderer.restoreContext();
 				onEvent(proxyId, isErr(result) ? { type: 'error', error: result.error } : { type: 'context-restored' });
-			})
-		);
+			});
+		});
 		return surface;
 	};
 
-	const surfaceFor = ({ webgl2, contextAttributes }: EngineInit): Result<Surface, OffscreenWebGLError> => {
-		const existing = surfaces.get(webgl2);
+	const surfaceFor = (init: EngineInit): Result<Surface, OffscreenWebGLError> => {
+		const existing = surfaces.get(init.webgl2);
 		if (existing) return existing;
-		const surface = createSurfaceFor(webgl2, contextAttributes);
-		surfaces.set(webgl2, surface);
+		const surface = createSurfaceFor(init);
+		surfaces.set(init.webgl2, surface);
 		return surface;
 	};
 
@@ -113,14 +137,12 @@ export function createEngine({
 	};
 
 	const init = (init: EngineInit): Result<WebGLManager, OffscreenWebGLError> => {
+		// The runtime sends each output canvas only once, including when session setup fails.
+		if (init.output) outputs.set(init.canvasId, createOutput(init.output, init));
+		const output = outputs.get(init.canvasId);
+		if (output && isErr(output)) return output;
 		const surface = surfaceFor(init);
 		if (isErr(surface)) return surface;
-		if (init.output) {
-			const output = (init.output as HTMLCanvasElement).getContext('2d') as Output | null;
-			if (!output) return err(new OffscreenWebGLError('unsupported', '2D canvas rendering is not supported'));
-			output.globalCompositeOperation = 'copy';
-			outputs.set(init.canvasId, output);
-		}
 		return ok(
 			createRenderer(surface.value, {
 				width: init.width,
@@ -128,7 +150,7 @@ export function createEngine({
 				scheduler,
 				onPaint: (width, height) => {
 					const output = outputs.get(init.canvasId);
-					if (output) present(output, surface.value.canvas, width, height);
+					if (output?._tag === 'Ok') present(output.value, surface.value.canvas, width, height);
 				},
 				onError: (error) => onEvent(init.proxyId, { type: 'error', error }),
 			})

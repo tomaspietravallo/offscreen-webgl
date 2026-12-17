@@ -306,14 +306,14 @@ export function createRenderer(surface: Surface, options: RendererOptions = {}):
 		const [width, height] = size;
 		if (gpu.framebuffers) {
 			for (const target of gpu.framebuffers) {
-				const result = resizeFramebuffer(gl, target, width, height);
+				const result = resizeFramebuffer(gl, target, width, height, surface.hdr);
 				if (isErr(result)) return result;
 			}
 			return unit;
 		}
-		const ping = createFramebuffer(gl, width, height);
+		const ping = createFramebuffer(gl, width, height, surface.hdr);
 		if (isErr(ping)) return ping;
-		const pong = createFramebuffer(gl, width, height);
+		const pong = createFramebuffer(gl, width, height, surface.hdr);
 		if (isErr(pong)) return (destroyFramebuffer(gl, ping.value), pong);
 		gpu = { ...gpu, framebuffers: [ping.value, pong.value] };
 		return unit;

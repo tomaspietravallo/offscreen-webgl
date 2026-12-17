@@ -17,6 +17,26 @@ describe.each<Exclude<RuntimeMode, 'auto'>>(['worker', 'main-thread'])('runtime 
 		return session.destroy();
 	});
 
+	it('passes opt-in context attributes to the shared WebGL context', async () => {
+		const contextAttributes = { antialias: true, depth: true, stencil: true };
+		const runtime = createRuntime({ mode, contextAttributes });
+		const postMessage = vi.spyOn(Worker.prototype, 'postMessage');
+		const getContext = vi.spyOn(OffscreenCanvas.prototype, 'getContext');
+		const session = getOrThrow(runtime.connect(document.createElement('canvas')));
+		try {
+			await expect(session.setVertexShader(DEFAULT_VS_SHADER)).resolves.toMatchObject({ _tag: 'Ok' });
+			if (mode === 'worker') {
+				expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'INIT', contextAttributes }), expect.any(Array));
+			} else {
+				expect(getContext).toHaveBeenCalledWith('webgl2', contextAttributes);
+			}
+		} finally {
+			await session.destroy();
+			getContext.mockRestore();
+			postMessage.mockRestore();
+		}
+	});
+
 	it('orders calls and resolves shader errors as values', async () => {
 		const session = connect();
 		try {

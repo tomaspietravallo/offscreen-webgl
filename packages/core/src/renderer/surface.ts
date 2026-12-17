@@ -8,6 +8,7 @@ import { err, ok, type Result } from '../fx/result';
 import type { GL } from './webgl';
 
 export type SurfaceCanvas = HTMLCanvasElement | OffscreenCanvas;
+export type ContextAttributes = Pick<WebGLContextAttributes, 'antialias' | 'depth' | 'stencil'>;
 
 export interface SurfaceDemand {
 	readonly width: number;
@@ -44,12 +45,12 @@ export function fitSize(current: Size, demands: Iterable<SurfaceDemand>): Size |
 	return null;
 }
 
-export function createSurface(canvas: SurfaceCanvas, { webgl2 = false }: { webgl2?: boolean } = {}): Result<Surface, OffscreenWebGLError> {
-	const gl = (canvas as HTMLCanvasElement).getContext(webgl2 ? 'webgl2' : 'webgl', {
-		antialias: false,
-		depth: false,
-		stencil: false,
-	}) as GL | null;
+export function createSurface(
+	canvas: SurfaceCanvas,
+	{ webgl2 = false, contextAttributes }: { webgl2?: boolean; contextAttributes?: ContextAttributes } = {}
+): Result<Surface, OffscreenWebGLError> {
+	const { antialias = false, depth = false, stencil = false } = contextAttributes ?? {};
+	const gl = (canvas as HTMLCanvasElement).getContext(webgl2 ? 'webgl2' : 'webgl', { antialias, depth, stencil }) as GL | null;
 	if (!gl)
 		return err(
 			new OffscreenWebGLError(

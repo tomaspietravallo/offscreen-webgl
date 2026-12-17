@@ -1,8 +1,9 @@
 /** Messages between a worker-backed session and the worker host. */
 import type { SerializedOffscreenWebGLError } from './errors';
+import type { EngineInit } from './engine';
 
 export type Command =
-	| { type: 'INIT'; proxyId: string; canvasId: string; output?: OffscreenCanvas; width: number; height: number; webgl2: boolean }
+	| ({ type: 'INIT'; output?: OffscreenCanvas } & Omit<EngineInit, 'output'>)
 	| { type: 'RELEASE'; canvasId: string }
 	| { type: 'CALL_METHOD'; proxyId: string; id: string; method: string; args: unknown[] }
 	| { type: 'BATCH'; messages: Command[] };

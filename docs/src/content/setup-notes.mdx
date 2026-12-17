@@ -1,5 +1,78 @@
 # Setup notes
 
+## GLSL files and bundlers
+
+Offscreen WebGL accepts shader strings and URLs. Use the setup below to import a `.glsl` file as a string. For TypeScript, add this declaration to a `.d.ts` file included by your app's `tsconfig.json`.
+
+```ts
+declare module '*.glsl' {
+	const source: string;
+	export default source;
+}
+```
+
+### Vite
+
+Install `@offscreen-webgl/core` and add `glsl()` to the `plugins` array in your Vite config, alongside any framework plugin.
+
+```ts
+import { glsl } from '@offscreen-webgl/core/vite';
+import { defineConfig } from 'vite';
+
+export default defineConfig({ plugins: [glsl()] });
+```
+
+For TypeScript, you can use the packaged declaration in `vite-env.d.ts` in place of the declaration above. Vite's own `vite/client` types still cover imports such as `?raw` and `?url`.
+
+```ts
+/// <reference types="vite/client" />
+/// <reference types="@offscreen-webgl/core/vite/client" />
+```
+
+With your framework's Vite plugin, shader edits propagate to the importing component. For a plain custom element, accept the shader dependency and assign the new source to the existing element.
+
+```js
+import shader from './shader.glsl';
+
+element.fragmentShader = shader;
+import.meta.hot?.accept('./shader.glsl', (updated) => {
+	element.fragmentShader = updated.default;
+});
+```
+
+Vite bundles the worker for production. If the worker returns a 404 during development, add `optimizeDeps: { exclude: ['@offscreen-webgl/core'] }` to your Vite config.
+
+### Webpack 5
+
+Add `{ test: /\\.glsl$/i, type: 'asset/source' }` to `module.rules`. Webpack loads the shader as a string and bundles the worker automatically. With HMR enabled in webpack-dev-server, you can accept shader edits directly. [Webpack asset modules](https://webpack.js.org/guides/asset-modules/) · [Webpack HMR API](https://webpack.js.org/api/hot-module-replacement/)
+
+```js
+import shader from './shader.glsl';
+
+element.fragmentShader = shader;
+import.meta.webpackHot?.accept('./shader.glsl', () => {
+	element.fragmentShader = shader;
+});
+```
+
+### Rollup
+
+In a JavaScript Rollup config, add `nodeResolve({ browser: true })` from `@rollup/plugin-node-resolve` and `glsl()` from `@offscreen-webgl/core/vite` to `plugins`. The GLSL transform uses Rollup's plugin API and runs without Vite installed.
+
+Copy `@offscreen-webgl/core/worker.js` beside the emitted JavaScript chunk that launches the worker. With a single entry bundle at `dist/app.js`, place the worker at `dist/worker.js`.
+
+```sh
+cp "$(node -p "require.resolve('@offscreen-webgl/core/worker.js')")" dist/worker.js
+```
+
+Alternatively, serve the worker at a URL you control and pass `createWorker: () => new Worker(url, { type: 'module' })` to `createRuntime()`. During development, `rollup --watch` rebuilds on shader edits. Use a live-reload server to refresh the page. [Rollup watch mode](https://rollupjs.org/command-line-interface/#watch)
+
+### Oxc and Rolldown
+
+If your project uses Vite 8 with Oxc and Rolldown, follow the [Vite setup](#vite) for GLSL imports, workers, and HMR. When using the Oxc transformer on its own, your bundler or dev server handles shader assets and HMR. [Oxc transformer](https://oxc.rs/docs/guide/usage/transformer)
+
+In standalone Rolldown, set `moduleTypes: { '.glsl': 'text' }` to import shader source. Use the same worker-copy or `createWorker` setup as [Rollup](#rollup). You can rebuild in watch mode and refresh with a live-reload server. [Rolldown module types](https://rolldown.rs/reference/InputOptions.moduleTypes)
+
 ## Vue
 
 When using the raw custom element with the core package, tell Vue’s [template compiler](https://vuejs.org/guide/extras/web-components.html#skipping-component-resolution) to treat `<offscreen-webgl>` as a custom element with `isCustomElement: (tag) => tag === 'offscreen-webgl'`. In a Vite project, set it in the Vue plugin’s `template.compilerOptions`.

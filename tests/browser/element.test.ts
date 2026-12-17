@@ -244,3 +244,63 @@ describe('main-thread rendering', () => {
 		expect(runtime.mode).toBe('main-thread');
 	});
 });
+
+describe('sampler textures', () => {
+	it.each(['worker', 'main-thread'] as const)('updates a static shader with images and live frames in %s', async (mode) => {
+		defineOffscreenWebGL();
+		const element = document.createElement('offscreen-webgl') as OffscreenWebGLElement;
+		element.runtime = createRuntime({ mode });
+		element.style.cssText = 'display:block;width:4px;height:4px';
+		element.fragmentShader =
+			'precision mediump float; uniform sampler2D u_image; void main(){gl_FragColor=texture2D(u_image,vec2(.5));}';
+		const input = document.createElement('canvas');
+		input.width = input.height = 3;
+		const ctx = input.getContext('2d')!;
+		const fill = (color: string) => {
+			ctx.fillStyle = color;
+			ctx.fillRect(0, 0, 3, 3);
+		};
+		fill('red');
+		element.textures = { u_image: input.toDataURL() };
+		document.body.append(element);
+		cleanups.push(() => element.remove());
+		const canvas = await ready(element);
+		await vi.waitFor(() => expect(pixel(canvas)).toEqual([255, 0, 0, 255]));
+		const stream = input.captureStream(30);
+		const track = stream.getVideoTracks()[0];
+		cleanups.push(() => track.stop());
+		element.textures = { u_image: stream };
+		let color = 'blue';
+		const timer = setInterval(() => fill(color), 35);
+		cleanups.push(() => clearInterval(timer));
+		await vi.waitFor(() => expect(pixel(canvas)[2]).toBeGreaterThan(245));
+		color = 'lime';
+		await vi.waitFor(() => expect(pixel(canvas)[1]).toBeGreaterThan(245));
+		element.textures = {};
+		await vi.waitFor(() => expect(pixel(canvas)).toEqual([0, 0, 0, 255]));
+		expect(track.readyState).toBe('live');
+	});
+});
+
+it('keeps caller bitmaps usable and binds external textures alongside the previous pass', async () => {
+	defineOffscreenWebGL();
+	const element = document.createElement('offscreen-webgl') as OffscreenWebGLElement;
+	element.webgl2 = false;
+	element.style.cssText = 'display:block;width:4px;height:4px';
+	const bitmap = await createImageBitmap(new ImageData(new Uint8ClampedArray([255, 0, 0, 255]), 1, 1));
+	cleanups.push(() => bitmap.close());
+	element.textures = { u_red: bitmap };
+	element.fragmentShader = [
+		[green],
+		[
+			`precision mediump float;
+ uniform sampler2D u_buffer0, u_red;
+ void main(){gl_FragColor=texture2D(u_buffer0,vec2(.5))+texture2D(u_red,vec2(.5));}`,
+		],
+	];
+	document.body.append(element);
+	cleanups.push(() => element.remove());
+	const canvas = await ready(element);
+	await vi.waitFor(() => expect(pixel(canvas)).toEqual([255, 255, 0, 255]));
+	expect(bitmap.width).toBe(1);
+});

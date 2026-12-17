@@ -8,7 +8,19 @@ import BrowserCompatibility from '../components/BrowserCompatibility.astro';
 import CodeTabs from '../components/CodeTabs.astro';
 import InstallCommands from '../components/InstallCommands.astro';
 import ReleaseVersions from '../components/ReleaseVersions.astro';
-import { quickStart, uniforms, streaming, animation, multipass, groupedMultipass, errors } from '../examples/code-examples.ts';
+import {
+	contextAttributes,
+	glslImport,
+	imageTexture,
+	cameraTexture,
+	quickStart,
+	uniforms,
+	streaming,
+	animation,
+	multipass,
+	groupedMultipass,
+	errors,
+} from '../examples/code-examples.ts';
 
 ## Overview
 
@@ -40,14 +52,7 @@ Give the component a sized parent and a GLSL fragment shader. The canvas fills i
 
 Configure your build tool to import `.glsl` files as strings, then pass the imported source to `fragmentShader` or `vertexShader`. See the [setup notes](./setup-notes/#glsl-files-and-bundlers) for Vite, Webpack, Rollup, and Oxc.
 
-```tsx
-import { OffscreenWebGL } from '@offscreen-webgl/react';
-import image from './image.glsl';
-
-export function Preview() {
-	return <OffscreenWebGL fragmentShader={image} />;
-}
-```
+<CodeTabs id="glsl-import-code" label="GLSL import framework" examples={glslImport.examples} />
 
 ## Props reference
 
@@ -60,6 +65,7 @@ export function Preview() {
 | `vertexShaderURL`       | `string`                               | Fetch vertex source; takes precedence over inline source.                                   |
 | `refreshRate`           | `number`                               | Maximum frames per second for automatic animation and uniform stream updates. Default `30`. |
 | `disableResizeObserver` | `boolean`                              | Default `false`; disables automatic canvas resizing.                                        |
+| `textures`              | `Textures`                             | Maps sampler names to [images, videos and camera streams](#images-and-camera-streams).      |
 | `uniformStream`         | `UniformStream`                        | Numeric uniforms updated outside React; uses shared memory when available.                  |
 | `pauseWhenHidden`       | `boolean`                              | Default `true`; pauses rendering while the canvas cannot be seen.                           |
 | `onError`               | `(error: OffscreenWebGLError) => void` | Called with each failure; see [Errors](#errors).                                            |
@@ -72,13 +78,7 @@ export function Preview() {
 
 Antialiasing, depth, and stencil are off by default. To request any of them, create a runtime with `contextAttributes` and pass it through the `runtime` prop or custom element property before the element connects.
 
-```ts
-import { createRuntime } from '@offscreen-webgl/core';
-
-const runtime = createRuntime({
-	contextAttributes: { antialias: true, depth: true, stencil: true },
-});
-```
+<CodeTabs id="context-attributes-code" label="Context attributes framework" examples={contextAttributes.examples} />
 
 These options apply to every canvas using that runtime. They configure the shared context's drawing buffer at creation time.
 
@@ -87,6 +87,28 @@ These options apply to every canvas using that runtime. They configure the share
 By default, a component pauses animation, stream sampling and repaints while its canvas cannot be seen: when it is outside the viewport or a scroll container (resuming about 100px before it scrolls back in), when the document is hidden, or when `content-visibility: auto` skips it. Uniform props and stream values that change while paused are applied when the component resumes, and it repaints immediately with the current uniforms. Set the React prop or custom element property `pauseWhenHidden` to `false` to keep rendering while hidden.
 
 StrictMode's development remount reuses the same worker state instead of compiling the shaders twice.
+
+## Images and camera streams
+
+Use `textures` to connect a media source to a `sampler2D` uniform. The key must match the name in the shader. Each source updates independently, so you can combine a video with a static background without uploading the background every frame.
+
+### Display a photo
+
+Put a photo at `/photo.jpg` or replace the URL with your own. The shader flips the vertical coordinate because the top row of the image is at y = 0. It stretches the photo to fill the canvas.
+
+<CodeTabs id="image-texture-code" label="Image texture framework" examples={imageTexture.examples} />
+
+You can also pass an `HTMLImageElement` or `ImageBitmap`. For cross-origin images, the server must allow CORS. Images upload once per source change and again after context restoration. The ready event signals shader setup, so the photo may appear later.
+
+### Use a camera or video
+
+The same shader can sample a live `MediaStream`. Request camera access from a button on HTTPS or localhost. Your app owns the stream and must stop its tracks when finished. Removing a texture or pausing the renderer leaves the camera running.
+
+<CodeTabs id="camera-texture-code" label="Camera texture framework" examples={cameraTexture.examples} />
+
+For a video file, pass an `HTMLVideoElement` as `u_image` and use its normal playback controls. To switch sources, replace the `textures` map. Omit a key to remove its texture. Unchanged sources keep running.
+
+Video uploads follow new frames where supported, with `refreshRate` limiting capture. Worker mode transfers a `VideoFrame` or an `ImageBitmap` fallback and waits for the upload reply before capturing again. The renderer reuses texture storage for same-size frames. In multi-pass shaders, leave `u_buffer0` free for the previous pass.
 
 ## Uniforms
 
@@ -127,7 +149,7 @@ Cross-Origin-Embedder-Policy: require-corp
 
 Cross-origin resources must also satisfy the embedder policy, and the `cross-origin-isolated` permissions policy must allow isolation. See the [HTML Standard's cross-origin isolation requirements](https://html.spec.whatwg.org/multipage/webappapis.html#cross-origin-isolated-capability). The library does not set these headers. Without isolation, if the browser cannot allocate or clone the buffer, or if the worker does not acknowledge it within one second, updates automatically use batched worker messages. Other worker errors put the component in its error state. The fallback coalesces pending values into one update and repaint per scheduled frame at `refreshRate`; it stops scheduling when there are no pending changes. Unmounting or replacing the stream cancels pending updates.
 
-A stream can drive multiple canvases. Replacing or removing `uniformStream` disconnects the previous stream; removing it leaves the last applied values on the canvas. Unmounting disconnects the component. Keep each uniform in either a stream or props to avoid competing writes. This transport handles numeric uniforms; camera frames and media textures need a separate API.
+A stream can drive multiple canvases. Replacing or removing `uniformStream` disconnects the previous stream; removing it leaves the last applied values on the canvas. Unmounting disconnects the component. Keep each uniform in either a stream or props to avoid competing writes. For media, use `textures`.
 
 ## Animating uniforms
 
@@ -184,7 +206,6 @@ Compile, link, fetch and unsupported errors during setup stop the component from
 
 - The component renders an empty `<offscreen-webgl>` on the server and starts rendering on the client after hydration.
 - The transferred canvas output is released when the canvas element is garbage collected.
-- Media and camera textures are not yet supported.
 - The worker ships as `@offscreen-webgl/core/worker.js`. See the [bundler setup](./setup-notes/#glsl-files-and-bundlers) for automatic worker delivery and GLSL imports. If the worker cannot load, or Web Worker or OffscreenCanvas is unsupported, rendering falls back to the main thread automatically.
 - A Content Security Policy can allow the same-origin worker with `worker-src 'self'`.
 - The library requires the browser features listed below. The example needs WebGL enabled to render.

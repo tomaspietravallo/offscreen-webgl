@@ -17,6 +17,7 @@ import {
 	type ShaderUniformProps,
 	type UniformComponent,
 	type UniformRecord,
+	type Textures,
 	type UniformStream,
 } from '@offscreen-webgl/core';
 
@@ -29,6 +30,7 @@ export interface OffscreenWebGLProps<V, F, VURL, FURL> {
 	webgl2?: boolean;
 	refreshRate?: number;
 	disableResizeObserver?: boolean;
+	textures?: Textures;
 	uniformStream?: UniformStream;
 	onError?: (error: OffscreenWebGLError) => void;
 	onReady?: () => void;
@@ -70,6 +72,7 @@ export function OffscreenWebGL<
 		webgl2,
 		refreshRate,
 		disableResizeObserver,
+		textures,
 		uniformStream,
 		onError,
 		onReady,
@@ -127,6 +130,7 @@ export function OffscreenWebGL<
 			disableResizeObserver,
 			pauseWhenHidden,
 			stats,
+			textures,
 			uniformStream,
 			uniforms: readUniformProps(rest),
 		});

@@ -64,6 +64,7 @@ For plain HTML, register the custom element once in your client entry point. Thi
 
 - **Animated shaders.** The renderer supplies `u_resolution`, `u_time`, and `u_frame`. Animations pause when their canvases are hidden by default.
 - **Interactive effects.** Set custom uniforms from your app or use `createUniformStream` for high-frequency inputs such as pointer position.
+- **Images and cameras.** Bind a URL, image, video or camera stream to a GLSL `sampler2D` with `textures={{ u_image: source }}`.
 - **Multi-pass effects.** Chain fragment shaders through framebuffer textures with nested shader arrays.
 - **WebGL 1 or 2.** WebGL 2 is the default and supports GLSL ES 3.00. Set `webgl2` to `false` for WebGL 1.
 

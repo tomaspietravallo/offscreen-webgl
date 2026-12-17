@@ -1,4 +1,4 @@
-import type { OffscreenWebGLError, Runtime, ShaderUniformProps, UniformStream } from '@offscreen-webgl/core';
+import type { OffscreenWebGLError, Runtime, ShaderUniformProps, Textures, UniformStream } from '@offscreen-webgl/core';
 
 export interface OffscreenWebGLProps<V, F, VURL, FURL> {
 	vertexShader?: V;
@@ -14,6 +14,7 @@ export interface OffscreenWebGLProps<V, F, VURL, FURL> {
 	stats?: boolean;
 	/** `u_*` uniforms, typed from the shader sources when they are literals. */
 	uniforms?: ShaderUniformProps<NoInfer<V>, NoInfer<F>, NoInfer<VURL>, NoInfer<FURL>>;
+	textures?: Textures;
 	uniformStream?: UniformStream;
 	/** Render with a specific runtime, e.g. `createRuntime({ mode: 'main-thread' })`. Read on mount. */
 	runtime?: Runtime;

@@ -8,5 +8,6 @@ export {
 	type Runtime,
 	type RuntimeMode,
 	type UniformsOfSource,
+	type Textures,
 	type UniformStream,
 } from '@offscreen-webgl/core';

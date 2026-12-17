@@ -25,6 +25,7 @@ import {
 	type ShaderUniformProps,
 	type UniformRecord,
 	type UniformValue,
+	type Textures,
 	type UniformStream,
 	type WebGLUniformName,
 } from '@offscreen-webgl/core';
@@ -37,6 +38,7 @@ export {
 	type Runtime,
 	type RuntimeMode,
 	type UniformsOfSource,
+	type Textures,
 	type UniformStream,
 } from '@offscreen-webgl/core';
 
@@ -89,6 +91,7 @@ export class OffscreenWebGL<
 			>
 		>();
 	// Annotated: the inferred type references a core type that is not exported.
+	readonly textures: InputSignal<Textures | undefined> = input<Textures>();
 	readonly uniformStream: InputSignal<UniformStream | undefined> = input<UniformStream>();
 	/** Render with a specific runtime, e.g. `createRuntime({ mode: 'main-thread' })`. Read on mount. */
 	readonly runtime = input<Runtime>();
@@ -140,6 +143,7 @@ export class OffscreenWebGL<
 					pauseWhenHidden: this.pauseWhenHidden(),
 					stats: this.stats(),
 					uniforms: copyUniforms(this.uniforms()),
+					textures: this.textures(),
 					uniformStream: this.uniformStream(),
 				});
 				if (element.parentNode !== host) host.append(element);

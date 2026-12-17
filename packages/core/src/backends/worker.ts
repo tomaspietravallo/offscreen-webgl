@@ -70,7 +70,9 @@ export function workerBackend(
 
 		const post = (message: Command) => {
 			try {
-				worker.postMessage(message);
+				if (message.type === 'CALL_METHOD' && message.method === 'setTexture' && message.args[1])
+					worker.postMessage(message, [message.args[1] as Transferable]);
+				else worker.postMessage(message);
 			} catch (cause) {
 				if ('id' in message) settle(message.id, err(OffscreenWebGLError.from(cause)));
 			}
@@ -95,7 +97,7 @@ export function workerBackend(
 				if (failure) return resolve(err(failure));
 				pending.set(command.id, resolve);
 				// Shared memory can be dropped silently (`messageerror`), so it travels alone.
-				if (carriesSharedMemory(command.args)) return (flush(), post(command));
+				if (command.method === 'setTexture' || carriesSharedMemory(command.args)) return (flush(), post(command));
 				queue.push(command);
 				if (queue.length === 1) queueMicrotask(flush);
 			});

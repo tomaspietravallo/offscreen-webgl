@@ -6,6 +6,7 @@ export type { ViewState } from './element/controller';
 export { createRuntime, getDefaultRuntime } from './runtime';
 export { supportsWorkerRendering } from './backends/worker';
 export type { ConnectOptions, Runtime, RuntimeMode, RuntimeOptions, Session, SessionEvent } from './runtime';
+export type { OutputColorSpace } from './renderer/surface';
 export type { UniformComponent, UniformRecord, UniformValue, WebGLUniformName } from './uniforms';
 export type { ShaderUniformProps, UniformsOfSource } from './uniform-types';
 export { createUniformStream, type UniformStream } from './uniform-stream';

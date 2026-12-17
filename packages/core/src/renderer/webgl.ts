@@ -150,9 +150,18 @@ export interface Framebuffer {
 	readonly texture: WebGLTexture;
 }
 
-function allocateTexture(gl: GL, target: Framebuffer, width: number, height: number): Result<Framebuffer, OffscreenWebGLError> {
+function allocateTexture(
+	gl: GL,
+	target: Framebuffer,
+	width: number,
+	height: number,
+	hdr: boolean
+): Result<Framebuffer, OffscreenWebGLError> {
+	const { RGBA16F, HALF_FLOAT } = gl as WebGL2RenderingContext;
+	const internalFormat = hdr ? RGBA16F : gl.RGBA;
+	const type = hdr ? HALF_FLOAT : gl.UNSIGNED_BYTE;
 	gl.bindTexture(gl.TEXTURE_2D, target.texture);
-	gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+	gl.texImage2D(gl.TEXTURE_2D, 0, internalFormat, width, height, 0, gl.RGBA, type, null);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
@@ -169,7 +178,7 @@ export const destroyFramebuffer = (gl: GL, target: Framebuffer): void => {
 	gl.deleteTexture(target.texture);
 };
 
-export function createFramebuffer(gl: GL, width: number, height: number): Result<Framebuffer, OffscreenWebGLError> {
+export function createFramebuffer(gl: GL, width: number, height: number, hdr = false): Result<Framebuffer, OffscreenWebGLError> {
 	const framebuffer = gl.createFramebuffer();
 	const texture = gl.createTexture();
 	if (!framebuffer || !texture) {
@@ -178,10 +187,15 @@ export function createFramebuffer(gl: GL, width: number, height: number): Result
 		return err(new OffscreenWebGLError(lostOr(gl, 'invalid-state'), 'Failed to create a framebuffer'));
 	}
 	const target = { framebuffer, texture };
-	const result = allocateTexture(gl, target, width, height);
+	const result = allocateTexture(gl, target, width, height, hdr);
 	if (result._tag === 'Err') destroyFramebuffer(gl, target);
 	return result;
 }
 
-export const resizeFramebuffer = (gl: GL, target: Framebuffer, width: number, height: number): Result<Framebuffer, OffscreenWebGLError> =>
-	allocateTexture(gl, target, width, height);
+export const resizeFramebuffer = (
+	gl: GL,
+	target: Framebuffer,
+	width: number,
+	height: number,
+	hdr = false
+): Result<Framebuffer, OffscreenWebGLError> => allocateTexture(gl, target, width, height, hdr);

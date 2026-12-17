@@ -4,11 +4,24 @@
  * largest active renderer.
  */
 import { OffscreenWebGLError } from '../errors';
-import { err, ok, type Result } from '../fx/result';
+import { err, isErr, ok, unit, type Result } from '../fx/result';
 import type { GL } from './webgl';
 
 export type SurfaceCanvas = HTMLCanvasElement | OffscreenCanvas;
 export type ContextAttributes = Pick<WebGLContextAttributes, 'antialias' | 'depth' | 'stencil'>;
+export type OutputColorSpace = 'srgb' | 'display-p3';
+
+interface SurfaceOptions {
+	webgl2?: boolean;
+	contextAttributes?: ContextAttributes;
+	colorSpace?: OutputColorSpace;
+	hdr?: boolean;
+}
+
+interface WebGL2DrawingBuffer extends WebGL2RenderingContext {
+	readonly drawingBufferFormat?: number;
+	drawingBufferStorage?(format: number, width: number, height: number): void;
+}
 
 export interface SurfaceDemand {
 	readonly width: number;
@@ -27,6 +40,8 @@ export interface Surface {
 	readonly gl: GL;
 	/** Whether `gl` is a WebGL2 context. */
 	readonly webgl2: boolean;
+	readonly hdr: boolean;
+	configureColorOutput(): Result<void, OffscreenWebGLError>;
 	claim(demand: SurfaceDemand): SurfaceClaim;
 	/** Grows or shrinks the backing canvas to fit the current demands. */
 	fit(): void;
@@ -47,7 +62,7 @@ export function fitSize(current: Size, demands: Iterable<SurfaceDemand>): Size |
 
 export function createSurface(
 	canvas: SurfaceCanvas,
-	{ webgl2 = false, contextAttributes }: { webgl2?: boolean; contextAttributes?: ContextAttributes } = {}
+	{ webgl2 = false, contextAttributes, colorSpace = 'srgb', hdr = false }: SurfaceOptions = {}
 ): Result<Surface, OffscreenWebGLError> {
 	const { antialias = false, depth = false, stencil = false } = contextAttributes ?? {};
 	const gl = (canvas as HTMLCanvasElement).getContext(webgl2 ? 'webgl2' : 'webgl', { antialias, depth, stencil }) as GL | null;
@@ -58,6 +73,28 @@ export function createSurface(
 				webgl2 ? 'WebGL2 is not supported; set webgl2 to false to render with WebGL1' : 'WebGL is not supported'
 			)
 		);
+
+	const configureColorOutput = (): Result<void, OffscreenWebGLError> => {
+		if (colorSpace === 'display-p3') {
+			if ('drawingBufferColorSpace' in gl) gl.drawingBufferColorSpace = colorSpace;
+			if (gl.drawingBufferColorSpace !== colorSpace) {
+				return err(new OffscreenWebGLError('unsupported', 'Display P3 WebGL drawing buffers are not supported'));
+			}
+		}
+		if (hdr) {
+			const buffer = gl as WebGL2DrawingBuffer;
+			if (!webgl2 || !buffer.drawingBufferStorage || !buffer.getExtension('EXT_color_buffer_float')) {
+				return err(new OffscreenWebGLError('unsupported', 'HDR output requires WebGL2 with float drawing buffer support'));
+			}
+			buffer.drawingBufferStorage(buffer.RGBA16F, buffer.drawingBufferWidth, buffer.drawingBufferHeight);
+			if (buffer.drawingBufferFormat !== buffer.RGBA16F) {
+				return err(new OffscreenWebGLError('unsupported', 'The WebGL drawing buffer could not be configured for HDR output'));
+			}
+		}
+		return unit;
+	};
+	const configured = configureColorOutput();
+	if (isErr(configured)) return configured;
 
 	const demands = new Map<SurfaceClaim, SurfaceDemand>();
 
@@ -72,6 +109,8 @@ export function createSurface(
 		canvas,
 		gl,
 		webgl2,
+		hdr,
+		configureColorOutput,
 		claim(initial) {
 			const claim: SurfaceClaim = {
 				update: (demand) => void (demands.has(claim) && demands.set(claim, demand)),

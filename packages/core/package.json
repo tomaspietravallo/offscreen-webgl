@@ -18,7 +18,14 @@
 			"require": "./dist/index.cjs"
 		},
 		"./worker.js": "./dist/worker.js",
-		"./package.json": "./package.json"
+		"./package.json": "./package.json",
+		"./vite": {
+			"types": "./vite/index.d.ts",
+			"default": "./vite/index.js"
+		},
+		"./vite/client": {
+			"types": "./vite/client.d.ts"
+		}
 	},
 	"main": "./dist/index.cjs",
 	"module": "./dist/index.es.js",
@@ -26,7 +33,8 @@
 	"sideEffects": false,
 	"type": "module",
 	"files": [
-		"dist"
+		"dist",
+		"vite"
 	],
 	"scripts": {
 		"build": "vite build",

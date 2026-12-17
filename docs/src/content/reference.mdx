@@ -36,6 +36,31 @@ Give the component a sized parent and a GLSL fragment shader. The canvas fills i
 
 <CodeTabs id="quickStart-code" label="Quick start framework" examples={quickStart.examples} preview={quickStart.preview} />
 
+## GLSL imports with Vite
+
+Install `@offscreen-webgl/core` and add `glsl()` alongside your framework plugin in `vite.config.ts`.
+
+```ts
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import { glsl } from '@offscreen-webgl/core/vite';
+
+export default defineConfig({ plugins: [react(), glsl()] });
+```
+
+Import a `.glsl` file as a string and pass it to `fragmentShader` or `vertexShader`. Edits propagate to the importing component through your framework's hot reload support. In plain JavaScript, accept the shader dependency with `import.meta.hot.accept` and assign the updated default export to the element. Vite still handles `?raw` and `?url`.
+
+For TypeScript, add `/// <reference types="@offscreen-webgl/core/vite/client" />` to `vite-env.d.ts`.
+
+```tsx
+import { OffscreenWebGL } from '@offscreen-webgl/react';
+import image from './image.glsl';
+
+export function Preview() {
+	return <OffscreenWebGL fragmentShader={image} />;
+}
+```
+
 ## Props reference
 
 | Prop                    | Type                                   | Default / purpose                                                                           |

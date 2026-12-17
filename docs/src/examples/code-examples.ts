@@ -39,9 +39,11 @@ interface FrameworkExampleSources {
 	react: string;
 	source: string;
 	setup: string;
-	preview: ExamplePreview;
+	preview?: ExamplePreview;
 	bindings: {
-		fragmentShader: string;
+		fragmentShader?: string;
+		runtime?: string;
+		textures?: string;
 		uniforms?: string;
 		uniformStream?: string;
 		refreshRate?: string;
@@ -53,8 +55,8 @@ interface FrameworkExampleSources {
 function frameworkExamples({ react, source, setup, preview, bindings, imports = elementImport }: FrameworkExampleSources) {
 	const mounted = `defineOffscreenWebGL();\n${setup}`;
 	const entries = Object.entries(bindings);
-	const pointer = preview.interaction === 'pointer';
-	const reportsError = preview.interaction === 'error';
+	const pointer = preview?.interaction === 'pointer';
+	const reportsError = preview?.interaction === 'error';
 	const stream = pointer ? ', createUniformStream' : '';
 	const handlers = (typed = false) =>
 		pointer
@@ -175,7 +177,7 @@ ${indent(mounted, '      ')}
 </html>`,
 		},
 	];
-	const shaders = typeof preview.fragmentShader === 'string' ? [preview.fragmentShader] : preview.fragmentShader.flat();
+	const shaders = !preview ? [] : typeof preview.fragmentShader === 'string' ? [preview.fragmentShader] : preview.fragmentShader.flat();
 	const examples: CodeExample[] = templates.map(({ code, ...template }) => {
 		const shaderParts = code.split(shaderSlot);
 		if (shaderParts.length !== shaders.length + 1) throw new Error(`Incorrect GLSL slots in ${template.label} example`);
@@ -236,6 +238,247 @@ export default function App() {
 }`,
 	});
 })();
+
+export const glslImport = frameworkExamples({
+	source: "import shader from './image.glsl';",
+	bindings: { fragmentShader: 'shader' },
+	setup: 'view.fragmentShader = shader;',
+	react: `import { OffscreenWebGL } from '@offscreen-webgl/react';
+import shader from './image.glsl';
+
+export function Preview() {
+  return (
+    <div style={{ width: 400, height: 400 }}>
+      <OffscreenWebGL fragmentShader={shader} />
+    </div>
+  );
+}`,
+});
+
+const runtimeSource = `import { createRuntime } from '@offscreen-webgl/core';
+
+const runtime = createRuntime({
+  contextAttributes: { antialias: true, depth: true, stencil: true },
+});`;
+
+export const contextAttributes = frameworkExamples({
+	source: runtimeSource,
+	bindings: { runtime: 'runtime' },
+	setup: 'view.runtime = runtime;',
+	react: `import { OffscreenWebGL } from '@offscreen-webgl/react';
+${runtimeSource}
+
+export function Preview() {
+  return (
+    <div style={{ width: 400, height: 400 }}>
+      <OffscreenWebGL runtime={runtime} />
+    </div>
+  );
+}`,
+});
+
+const mediaShader = `const shader = \`precision mediump float;
+uniform vec2 u_resolution;
+uniform sampler2D u_image;
+
+void main() {
+  vec2 uv = gl_FragCoord.xy / u_resolution;
+  gl_FragColor = texture2D(u_image, vec2(uv.x, 1.0 - uv.y));
+}\`;`;
+
+export const imageTexture = frameworkExamples({
+	source: mediaShader,
+	bindings: { fragmentShader: 'shader', textures: "{ u_image: '/photo.jpg' }" },
+	setup: "view.configure({ fragmentShader: shader, textures: { u_image: '/photo.jpg' } });",
+	react: `import { OffscreenWebGL } from '@offscreen-webgl/react';
+
+${mediaShader}
+
+export default function Photo() {
+  return (
+    <div style={{ width: 400, height: 400 }}>
+      <OffscreenWebGL fragmentShader={shader} textures={{ u_image: '/photo.jpg' }} />
+    </div>
+  );
+}`,
+});
+
+// Keep the permission prompt behind a click and release late grants after unmount.
+function cameraHandler(assign: string, framework?: 'angular' | 'react') {
+	const signature =
+		framework === 'angular'
+			? 'start(event: Event)'
+			: framework === 'react'
+				? 'function start(event: MouseEvent<HTMLButtonElement>)'
+				: 'function start(event)';
+	return `async ${signature} {
+  const button = event.currentTarget;
+  ${framework === 'angular' ? 'if (!(button instanceof HTMLButtonElement)) return;\n  ' : ''}button.disabled = true;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+    if (button.isConnected) ${assign};
+    else stream.getTracks().forEach(track => track.stop());
+  } catch (error) {
+    button.disabled = false;
+    console.error(error);
+  }
+}`;
+}
+
+const cameraTemplates: Omit<CodeExample, 'shaderParts'>[] = [
+	{
+		label: 'React',
+		lang: 'tsx',
+		code: `import { useEffect, useState, type MouseEvent } from 'react';
+import { OffscreenWebGL } from '@offscreen-webgl/react';
+
+${mediaShader}
+
+export default function Camera() {
+  const [camera, setCamera] = useState<MediaStream>();
+  useEffect(() => () => camera?.getTracks().forEach(track => track.stop()), [camera]);
+
+${indent(cameraHandler('setCamera(stream)', 'react'), '  ')}
+
+  return (
+    <>
+      <button onClick={start}>Start camera</button>
+      <div style={{ width: 400, height: 400 }}>
+        <OffscreenWebGL fragmentShader={shader} textures={{ u_image: camera }} />
+      </div>
+    </>
+  );
+}`,
+	},
+	{
+		label: 'Vue',
+		lang: 'vue',
+		code: `<script setup>
+import { shallowRef, onUnmounted } from 'vue';
+import { OffscreenWebGL } from '@offscreen-webgl/vue';
+
+${mediaShader}
+
+const camera = shallowRef();
+onUnmounted(() => camera.value?.getTracks().forEach(track => track.stop()));
+
+${cameraHandler('camera.value = stream')}
+</script>
+
+<template>
+  <button @click="start">Start camera</button>
+  <div style="${size}">
+    <OffscreenWebGL :fragment-shader="shader" :textures="{ u_image: camera }" />
+  </div>
+</template>`,
+	},
+	{
+		label: 'Angular',
+		lang: 'ts',
+		code: `import { Component, signal } from '@angular/core';
+import { OffscreenWebGL } from '@offscreen-webgl/angular';
+
+${mediaShader}
+
+@Component({
+  selector: 'app-camera',
+  imports: [OffscreenWebGL],
+  template: \`
+    <button (click)="start($event)">Start camera</button>
+    <div style="${size}">
+      <offscreen-webgl-view [fragmentShader]="shader" [textures]="{ u_image: camera() }" />
+    </div>
+  \`,
+})
+export class Camera {
+  readonly shader = shader;
+  readonly camera = signal<MediaStream | undefined>(undefined);
+
+${indent(cameraHandler('this.camera.set(stream)', 'angular'), '  ')}
+
+  ngOnDestroy() {
+    this.camera()?.getTracks().forEach(track => track.stop());
+  }
+}`,
+	},
+	{
+		label: 'Svelte',
+		lang: 'svelte',
+		code: `<script>
+  import { onDestroy } from 'svelte';
+  import { OffscreenWebGL } from '@offscreen-webgl/svelte';
+
+${indent(mediaShader, '  ')}
+
+  let camera = $state();
+  onDestroy(() => camera?.getTracks().forEach(track => track.stop()));
+
+${indent(cameraHandler('camera = stream'), '  ')}
+</script>
+
+<button onclick={start}>Start camera</button>
+<div style="${size}">
+  <OffscreenWebGL fragmentShader={shader} textures={{ u_image: camera }} />
+</div>`,
+	},
+	{
+		label: 'Solid',
+		lang: 'jsx',
+		code: `import { createSignal, onCleanup } from 'solid-js';
+import { OffscreenWebGL } from '@offscreen-webgl/solid';
+
+${mediaShader}
+
+export default function Camera() {
+  const [camera, setCamera] = createSignal();
+  onCleanup(() => camera()?.getTracks().forEach(track => track.stop()));
+
+${indent(cameraHandler('setCamera(stream)'), '  ')}
+
+  return (
+    <>
+      <button onClick={start}>Start camera</button>
+      <div style="${size}">
+        <OffscreenWebGL fragmentShader={shader} textures={{ u_image: camera() }} />
+      </div>
+    </>
+  );
+}`,
+	},
+	{
+		label: 'Vanilla',
+		lang: 'html',
+		code: `<button id="start">Start camera</button>
+<button id="stop">Stop camera</button>
+<div style="${size}">
+  <offscreen-webgl></offscreen-webgl>
+</div>
+
+<script type="module">
+  ${elementImport}
+
+${indent(mediaShader, '  ')}
+
+  defineOffscreenWebGL();
+  const view = document.querySelector('offscreen-webgl');
+  view.fragmentShader = shader;
+  const button = document.querySelector('#start');
+
+${indent(cameraHandler('view.textures = { u_image: stream }'), '  ')}
+
+  button.onclick = start;
+  document.querySelector('#stop').onclick = () => {
+    const camera = view.textures.u_image;
+    if (!camera) return;
+    camera.getTracks().forEach(track => track.stop());
+    view.textures = {};
+    button.disabled = false;
+  };
+</script>`,
+	},
+];
+
+export const cameraTexture = { examples: cameraTemplates.map((example) => ({ ...example, shaderParts: [example.code] })) };
 
 export const uniforms = (() => {
 	const colorShader = `

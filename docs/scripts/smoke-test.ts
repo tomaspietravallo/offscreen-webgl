@@ -1,7 +1,20 @@
 import { readFile, access } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
-import { animation, errors, groupedMultipass, install, multipass, quickStart, streaming, uniforms } from '../src/examples/code-examples.ts';
+import {
+	contextAttributes,
+	glslImport,
+	imageTexture,
+	cameraTexture,
+	animation,
+	errors,
+	groupedMultipass,
+	install,
+	multipass,
+	quickStart,
+	streaming,
+	uniforms,
+} from '../src/examples/code-examples.ts';
 
 const html = await readFile('dist/index.html', 'utf8');
 assert.match(html, /<html[\s>]/i, 'Homepage must contain HTML');
@@ -42,7 +55,7 @@ for (const { label } of quickStart.examples) {
 			assert.equal(guide.includes(command), heading === label, `${label} guide has incorrect install commands`);
 		}
 	}
-	for (const [group, { examples }] of Object.entries(exampleGroups)) {
+	for (const [group, { examples }] of Object.entries({ ...exampleGroups, contextAttributes, glslImport, imageTexture, cameraTexture })) {
 		for (const example of examples) {
 			const block = ['```' + example.lang, example.code, '```'].join('\n');
 			assert.equal(guide.includes(block), example.label === label, `${label} guide has incorrect ${group} examples`);

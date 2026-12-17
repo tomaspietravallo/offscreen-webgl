@@ -8,7 +8,19 @@ import BrowserCompatibility from '../components/BrowserCompatibility.astro';
 import CodeTabs from '../components/CodeTabs.astro';
 import InstallCommands from '../components/InstallCommands.astro';
 import ReleaseVersions from '../components/ReleaseVersions.astro';
-import { quickStart, uniforms, streaming, animation, multipass, groupedMultipass, errors } from '../examples/code-examples.ts';
+import {
+	contextAttributes,
+	glslImport,
+	imageTexture,
+	cameraTexture,
+	quickStart,
+	uniforms,
+	streaming,
+	animation,
+	multipass,
+	groupedMultipass,
+	errors,
+} from '../examples/code-examples.ts';
 
 ## Overview
 
@@ -40,14 +52,7 @@ Give the component a sized parent and a GLSL fragment shader. The canvas fills i
 
 Configure your build tool to import `.glsl` files as strings, then pass the imported source to `fragmentShader` or `vertexShader`. See the [setup notes](./setup-notes/#glsl-files-and-bundlers) for Vite, Webpack, Rollup, and Oxc.
 
-```tsx
-import { OffscreenWebGL } from '@offscreen-webgl/react';
-import image from './image.glsl';
-
-export function Preview() {
-	return <OffscreenWebGL fragmentShader={image} />;
-}
-```
+<CodeTabs id="glsl-import-code" label="GLSL import framework" examples={glslImport.examples} />
 
 ## Props reference
 
@@ -73,13 +78,7 @@ export function Preview() {
 
 Antialiasing, depth, and stencil are off by default. To request any of them, create a runtime with `contextAttributes` and pass it through the `runtime` prop or custom element property before the element connects.
 
-```ts
-import { createRuntime } from '@offscreen-webgl/core';
-
-const runtime = createRuntime({
-	contextAttributes: { antialias: true, depth: true, stencil: true },
-});
-```
+<CodeTabs id="context-attributes-code" label="Context attributes framework" examples={contextAttributes.examples} />
 
 These options apply to every canvas using that runtime. They configure the shared context's drawing buffer at creation time.
 
@@ -91,36 +90,25 @@ StrictMode's development remount reuses the same worker state instead of compili
 
 ## Images and camera streams
 
-Map each `sampler2D` name to a URL, `HTMLImageElement`, `ImageBitmap`, `HTMLVideoElement` or `MediaStream`. For example, this React component displays a photo. The top row of the image is at texture coordinate y = 0, so the shader flips y.
+Use `textures` to connect a media source to a `sampler2D` uniform. The key must match the name in the shader. Each source updates independently, so you can combine a video with a static background without uploading the background every frame.
 
-```tsx
-const shader = `precision mediump float;
-uniform vec2 u_resolution;
-uniform sampler2D u_image;
-void main() {
-  vec2 uv = gl_FragCoord.xy / u_resolution;
-  gl_FragColor = texture2D(u_image, vec2(uv.x, 1.0 - uv.y));
-}`;
+### Display a photo
 
-<OffscreenWebGL fragmentShader={shader} textures={{ u_image: '/photo.jpg' }} />;
-```
+Put a photo at `/photo.jpg` or replace the URL with your own. The shader flips the vertical coordinate because the top row of the image is at y = 0. It stretches the photo to fill the canvas.
 
-For a camera, request permission from a button handler on HTTPS or localhost. Pass the resulting stream in place of the URL. The custom element uses the same map.
+<CodeTabs id="image-texture-code" label="Image texture framework" examples={imageTexture.examples} />
 
-```js
-const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-element.textures = { u_image: stream };
+You can also pass an `HTMLImageElement` or `ImageBitmap`. For cross-origin images, the server must allow CORS. Images upload once per source change and again after context restoration. The ready event signals shader setup, so the photo may appear later.
 
-// When the user turns the camera off or leaves the page
-function stopCamera() {
-	element.textures = {};
-	stream.getTracks().forEach((track) => track.stop());
-}
-```
+### Use a camera or video
 
-The app owns the tracks and controls playback of supplied video elements. Use CORS-enabled URLs for cross-origin media. Images upload once per source change and again after context restoration. Replace the map to change sources. Assigning a new map with the same sources keeps them running. The ready event indicates shader setup, so media can appear later.
+The same shader can sample a live `MediaStream`. Request camera access from a button on HTTPS or localhost. Your app owns the stream and must stop its tracks when finished. Removing a texture or pausing the renderer leaves the camera running.
 
-Video uploads follow decoded frames where supported, with `refreshRate` limiting capture. Only one frame per source can be in flight. Worker mode transfers a `VideoFrame` or an `ImageBitmap` fallback. Texture storage is reused for same-size frames. In multi-pass shaders, leave `u_buffer0` free for the previous pass.
+<CodeTabs id="camera-texture-code" label="Camera texture framework" examples={cameraTexture.examples} />
+
+For a video file, pass an `HTMLVideoElement` as `u_image` and use its normal playback controls. To switch sources, replace the `textures` map. Omit a key to remove its texture. Unchanged sources keep running.
+
+Video uploads follow new frames where supported, with `refreshRate` limiting capture. Worker mode transfers a `VideoFrame` or an `ImageBitmap` fallback and waits for the upload reply before capturing again. The renderer reuses texture storage for same-size frames. In multi-pass shaders, leave `u_buffer0` free for the previous pass.
 
 ## Uniforms
 
